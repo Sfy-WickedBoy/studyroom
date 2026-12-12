@@ -1,0 +1,894 @@
+@media (min-width: 1550px) {
+  :root {
+    --sidebar: 248px;
+    --gap: 24px;
+  }
+  .welcome {
+    min-height: 230px;
+  }
+  .hero-copy {
+    padding-left: 43px;
+  }
+  .hero-copy h2 {
+    font-size: 33px;
+  }
+  .plan-card {
+    padding: 24px 25px 21px;
+  }
+  .overview {
+    gap: 30px;
+  }
+  .task-row,
+  .recent-file {
+    min-height: 62px;
+  }
+}
+@media (max-width: 1230px) {
+  :root {
+    --sidebar: 198px;
+    --gap: 16px;
+  }
+  .sidebar {
+    padding: 0 13px 14px;
+  }
+  .brand {
+    padding: 0 7px;
+  }
+  .brand button:first-child {
+    font-size: 21px;
+    gap: 6px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .content {
+    padding-inline: 27px;
+  }
+  .plan-card {
+    padding: 18px;
+  }
+  .plan-heading {
+    gap: 10px;
+  }
+  .overview-panel {
+    padding: 20px 19px 10px;
+  }
+  .hero-art {
+    right: 4%;
+  }
+  .overview-columns {
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  }
+  .task-row,
+  .recent-file,
+  .task-link {
+    gap: 9px;
+  }
+  .plan-name h3 {
+    font-size: 16px;
+  }
+  .calendar,
+  .day-panel {
+    padding: 18px;
+  }
+  .plan-top .actions {
+    gap: 7px;
+  }
+}
+@media (max-width: 1080px) {
+  :root {
+    --sidebar: 178px;
+    --gap: 14px;
+  }
+  .brand button:first-child {
+    font-size: 19px;
+  }
+  .brand {
+    height: 76px;
+  }
+  .nav-link {
+    font-size: 14px;
+    gap: 12px;
+    padding-left: 13px;
+  }
+  .shortcut {
+    font-size: 13px;
+    padding-left: 19px;
+  }
+  .profile {
+    gap: 8px;
+    padding-inline: 5px;
+  }
+  .content {
+    padding-inline: 22px;
+  }
+  .topbar {
+    height: 76px;
+  }
+  .top-actions {
+    gap: 12px;
+  }
+  .hero-copy {
+    padding: 22px 0 22px 25px;
+  }
+  .hero-copy h2 {
+    font-size: 27px;
+  }
+  .hero-copy p {
+    font-size: 14px;
+  }
+  .welcome {
+    min-height: 190px;
+  }
+  .overview {
+    gap: 21px;
+  }
+  .course-icon {
+    width: 39px;
+    height: 39px;
+    border-radius: 11px;
+  }
+  .course-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .plan-card {
+    padding: 16px 14px 15px;
+  }
+  .plan-stats {
+    gap: 14px;
+    font-size: 12px;
+  }
+  .plan-progress {
+    margin: 16px 0 7px;
+  }
+  .plan-heading {
+    gap: 8px;
+  }
+  .countdown {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+  .plan-name h3 {
+    font-size: 15px;
+  }
+  .plan-stats svg {
+    width: 14px;
+    height: 14px;
+  }
+  .overview-panel {
+    padding-inline: 16px;
+  }
+  .task-title,
+  .recent-file {
+    font-size: 13px;
+  }
+  .task-row .tag {
+    max-width: 80px;
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .calendar-layout {
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .date-cell > svg {
+    width: 10px;
+    right: 4px;
+    top: 3px;
+  }
+  .date-cell {
+    height: 49px;
+  }
+  .calendar .actions {
+    gap: 0;
+  }
+  .plan-top {
+    flex-wrap: wrap;
+  }
+  .plan-top .actions {
+    margin-left: 0;
+  }
+  .plan-top > div:first-of-type {
+    flex: 1 1 270px;
+  }
+}
+@media (max-width: 940px) {
+  :root {
+    --sidebar: 0px;
+  }
+  .sidebar {
+    width: 232px;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.2s,
+      visibility 0.2s;
+  }
+  .menu-open .sidebar {
+    transform: translateX(0);
+    visibility: visible;
+  }
+  .menu-mask {
+    position: fixed;
+    inset: 0;
+    background: #18244450;
+    z-index: 9;
+  }
+  .brand button:first-child {
+    font-size: 21px;
+  }
+  .mobile {
+    display: inline-flex !important;
+  }
+  .topbar {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .topbar h1 {
+    font-size: 21px;
+  }
+  .topbar > .mobile {
+    margin-left: -7px;
+  }
+  .top-actions {
+    margin-left: auto;
+  }
+  .top-search {
+    width: 214px;
+  }
+  .topbar .icon-button {
+    color: var(--text);
+  }
+  .plan-stats {
+    gap: 12px;
+  }
+  .hero-art {
+    width: 43%;
+    right: 3%;
+  }
+  .plan-card {
+    padding: 17px 15px;
+  }
+  .overview-panel {
+    padding-inline: 17px;
+  }
+}
+@media (max-width: 780px) {
+  .content {
+    padding-inline: 19px;
+  }
+  .calendar-layout,
+  .overview-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .date-cell {
+    height: 60px;
+  }
+  .plan-heading {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .plan-name h3 {
+    font-size: 15px;
+  }
+  .plan-card {
+    padding: 15px;
+  }
+  .countdown {
+    background: none;
+    padding: 0;
+    font-size: 11px;
+    align-self: center;
+  }
+  .countdown.soon {
+    background: none;
+  }
+  .plan-name > span {
+    font-size: 11px;
+  }
+  .plan-stats {
+    margin-top: 13px;
+    gap: 9px;
+    justify-content: space-between;
+  }
+  .plan-stats span {
+    gap: 4px;
+  }
+  .plan-card .course-icon {
+    width: 34px;
+    height: 36px;
+  }
+  .plan-card .course-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+  .plan-progress {
+    font-size: 12px;
+  }
+  .plan-progress b {
+    font-size: 13px;
+  }
+  .plan-grid {
+    gap: 11px;
+  }
+  .top-search {
+    width: 200px;
+  }
+  .top-search kbd {
+    display: none;
+  }
+  .hero-copy p {
+    font-size: 13px;
+  }
+  .welcome {
+    min-height: 178px;
+  }
+  .hero-copy {
+    padding: 19px 0 19px 23px;
+  }
+  .hero-copy .hero-action {
+    height: 36px;
+    margin-top: 16px;
+    font-size: 13px;
+    padding: 0 16px;
+  }
+  .hero-copy h2 {
+    font-size: 24px;
+  }
+  .hero-art {
+    width: 42%;
+    right: 2%;
+  }
+  .task-title,
+  .recent-file {
+    font-size: 14px;
+  }
+  .task-row .tag {
+    max-width: 115px;
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .overview-panel {
+    padding: 18px 20px 10px;
+  }
+  .plan-banner {
+    padding: 20px;
+  }
+  .plan-top .actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .filters {
+    flex-wrap: wrap;
+  }
+  .filters select {
+    max-width: 45%;
+    flex: 1 0 auto;
+  }
+  .filters .search-field {
+    width: 100%;
+  }
+  .example-note {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 700px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .overview-plans .plan-grid {
+    grid-template-columns: 1fr;
+  }
+  .overview-plans .plan-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 42%;
+    align-items: center;
+    gap: 6px 18px;
+    padding: 16px;
+  }
+  .overview-plans .plan-heading {
+    grid-row: span 2;
+    flex-wrap: nowrap;
+  }
+  .overview-plans .plan-progress,
+  .overview-plans .plan-stats {
+    margin: 0;
+  }
+  .overview-plans .plan-stats {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+    margin-top: 5px;
+    gap: 16px;
+  }
+  .plan-heading {
+    gap: 9px;
+  }
+  .top-search {
+    width: 34px;
+    justify-content: center;
+    border: none;
+    padding: 0;
+    background: none;
+    color: var(--text);
+  }
+  .top-search svg {
+    width: 19px;
+    height: 19px;
+  }
+  .top-search span,
+  .top-search kbd {
+    display: none;
+  }
+  .top-actions {
+    gap: 5px;
+  }
+  .topbar {
+    height: 68px;
+  }
+  .hero-copy {
+    width: 62%;
+  }
+  .hero-copy p {
+    max-width: 240px;
+    line-height: 1.65;
+  }
+  .hero-art {
+    width: 42%;
+    right: 2%;
+    bottom: 0;
+  }
+  .date-cell {
+    height: 51px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .toolbar .button {
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .tabs button {
+    padding: 8px 12px;
+  }
+  .content .section-title h2 {
+    font-size: 17px;
+  }
+  .file-row .file-where {
+    width: auto;
+    max-width: 32%;
+  }
+  .file-where small {
+    display: none;
+  }
+  .file-panel {
+    padding: 6px 17px;
+  }
+}
+@media (max-width: 540px) {
+  :root {
+    --radius: 14px;
+    --gap: 14px;
+  }
+  .content {
+    padding: 0 15px 24px;
+  }
+  .topbar {
+    gap: 5px;
+    height: 65px;
+  }
+  .topbar h1 {
+    font-size: 18px;
+    letter-spacing: 0;
+  }
+  .topbar .upload-trigger {
+    height: 35px;
+    font-size: 13px;
+    padding: 0 11px;
+    gap: 6px;
+    border-radius: 9px;
+  }
+  .topbar .upload-trigger svg {
+    width: 16px;
+    height: 16px;
+  }
+  .bell,
+  .top-search {
+    width: 31px;
+    height: 35px;
+  }
+  .bell i {
+    right: 4px;
+  }
+  .top-actions {
+    gap: 4px;
+  }
+  .welcome {
+    border-radius: 16px;
+    min-height: 190px;
+    align-items: flex-start;
+  }
+  .hero-copy {
+    width: 100%;
+    padding: 18px;
+  }
+  .hero-copy h2 {
+    font-size: 23px;
+    max-width: 75%;
+    margin-top: 10px;
+  }
+  .hero-copy p {
+    font-size: 13px;
+    width: 51%;
+    line-height: 1.75;
+  }
+  .hero-date {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hero-date svg {
+    width: 14px;
+  }
+  .hero-art {
+    width: 48%;
+    right: 1%;
+    bottom: 3%;
+    height: 63%;
+  }
+  .hero-copy .hero-action {
+    height: 33px;
+    margin-top: 13px;
+    font-size: 12px;
+  }
+  .hero-action svg {
+    width: 13px;
+    height: 13px;
+  }
+  .rays {
+    width: 22px;
+  }
+  .overview {
+    gap: 18px;
+  }
+  .overview-plans > .section-title {
+    margin-bottom: 9px;
+  }
+  .plan-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .plan-grid .plan-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 15px 16px;
+    gap: 12px 15px;
+  }
+  .plan-grid .plan-heading {
+    grid-column: 1/-1;
+    grid-row: auto;
+    gap: 12px;
+    flex-wrap: nowrap;
+  }
+  .plan-name h3 {
+    font-size: 16px;
+    margin: 0 0 2px;
+  }
+  .plan-card .course-icon {
+    width: 39px;
+    height: 39px;
+  }
+  .plan-card .course-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .countdown {
+    background: #f4f6fa;
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+  .countdown.soon {
+    background: #ffefeb;
+  }
+  .plan-grid .progress {
+    grid-column: 1;
+    grid-row: 2;
+    height: 6px;
+  }
+  .plan-grid .plan-progress {
+    margin: 0;
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .plan-progress span {
+    font-size: 12px;
+  }
+  .plan-card .plan-progress span {
+    display: none;
+  }
+  .plan-grid .plan-stats {
+    display: none;
+  }
+  .section-title .link-button {
+    font-size: 13px;
+  }
+  .overview-panel {
+    padding: 16px 15px 9px;
+  }
+  .overview-panel .section-title {
+    margin-bottom: 6px;
+  }
+  .recent-file {
+    font-size: 13px;
+    min-height: 52px;
+  }
+  .recent-file time,
+  .duration {
+    font-size: 11px;
+  }
+  .task-row {
+    padding: 12px 0;
+    align-items: flex-start;
+  }
+  .task-row .check {
+    margin-top: 1px;
+  }
+  .task-row .task-link {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    min-height: 0;
+  }
+  .task-row .task-title {
+    flex: 0 0 100%;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .task-row .tag {
+    font-size: 11px;
+    padding: 3px 7px;
+    max-width: 55%;
+  }
+  .duration {
+    min-width: auto;
+  }
+  .task-row .duration svg {
+    width: 13px;
+  }
+  .schedule-list {
+    padding: 1px 16px 8px;
+  }
+  .plan-top {
+    gap: 12px;
+  }
+  .plan-banner {
+    padding: 16px;
+  }
+  .plan-top > div:first-of-type {
+    flex: 1;
+  }
+  .plan-top h2 {
+    font-size: 18px;
+  }
+  .plan-top .course-icon {
+    height: 44px;
+    width: 44px;
+    border-radius: 12px;
+  }
+  .plan-top .course-icon svg {
+    height: 23px;
+    width: 23px;
+  }
+  .meta {
+    font-size: 12px;
+    gap: 6px 10px;
+  }
+  .plan-top .actions .button {
+    height: 37px;
+    flex: 1;
+    font-size: 13px;
+  }
+  .strategy {
+    font-size: 13px;
+  }
+  .plan-top .actions {
+    margin-top: 7px;
+  }
+  .tabs {
+    gap: 2px;
+    padding: 3px;
+  }
+  .tabs button {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .toolbar .button {
+    font-size: 12px;
+    height: 35px;
+    gap: 5px;
+    padding: 0 10px;
+  }
+  .toolbar .button svg {
+    width: 15px;
+  }
+  .file-row {
+    gap: 9px;
+  }
+  .file-row .file-icon {
+    height: 30px;
+    width: 26px;
+  }
+  .file-info strong,
+  .filters select {
+    font-size: 13px;
+  }
+  .file-info > div {
+    font-size: 11px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .file-row .tag {
+    font-size: 11px;
+    max-width: 85px;
+  }
+  .file-row > svg {
+    width: 14px;
+  }
+  .file-panel,
+  .calendar,
+  .day-panel {
+    padding: 14px;
+  }
+  .filters {
+    padding: 0 0 13px;
+  }
+  .date-cell {
+    height: 47px;
+    font-size: 14px;
+    border-radius: 9px;
+  }
+  .date-grid {
+    gap: 3px;
+    margin: 12px 0 16px;
+  }
+  .date-cell > svg {
+    height: 9px;
+    right: 2px;
+    top: 2px;
+  }
+  .date-cell div {
+    gap: 2px;
+  }
+  .date-cell .dot {
+    width: 4px;
+    height: 4px;
+    flex-basis: 4px;
+  }
+  .calendar-key {
+    font-size: 12px;
+    gap: 11px;
+  }
+  .calendar-key button,
+  .calendar-key span {
+    font-size: 12px;
+  }
+  .calendar-key .dot {
+    height: 7px;
+    width: 7px;
+    flex-basis: 7px;
+  }
+  .toolbar .checkbox {
+    font-size: 12px;
+  }
+  dialog,
+  dialog.wide {
+    width: calc(100vw - 22px);
+    border-radius: 17px;
+    max-height: calc(100dvh - 26px);
+  }
+  .modal-heading {
+    padding: 18px 18px 15px;
+  }
+  .modal-heading h2 {
+    font-size: 18px;
+  }
+  .modal-body {
+    padding: 4px 18px 18px;
+    gap: 14px;
+  }
+  .modal-actions {
+    padding: 14px 18px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .modal-actions .button {
+    padding: 0 12px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .modal-actions .text-button {
+    font-size: 12px;
+  }
+  .form-line {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .form-line .field {
+    font-size: 12px;
+  }
+  .form-line input {
+    font-size: 13px;
+    padding: 0 7px;
+  }
+  .choices {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .choices button {
+    padding: 13px;
+  }
+  .choices button span {
+    font-size: 12px;
+  }
+  .choices .chosen::after {
+    top: 16px;
+  }
+  .draft-item > div {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .draft-item strong {
+    order: -1;
+    flex: 1 0 100%;
+    font-size: 13px;
+  }
+  .draft-item svg {
+    margin-left: auto;
+  }
+  .timer {
+    padding: 13px;
+  }
+  .timer .button {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .timer strong {
+    font-size: 26px;
+  }
+  .field .secret input {
+    font-size: 15px;
+  }
+  .classification .link-button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .top-actions {
+    gap: 1px;
+  }
+  .topbar .upload-trigger {
+    padding: 0 8px;
+  }
+  .topbar h1 {
+    font-size: 17px;
+  }
+  .form-line {
+    grid-template-columns: 1fr;
+  }
+  .tabs button {
+    padding: 8px;
+  }
+  .hero-copy {
+    padding-left: 15px;
+  }
+  .hero-copy p {
+    width: 57%;
+  }
+  .hero-art {
+    width: 44%;
+  }
+  .topbar .upload-trigger svg {
+    display: none;
+  }
+}

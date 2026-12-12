@@ -1,0 +1,28 @@
+# Code and build artifacts
+node_modules/
+dist/
+.vite/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage/
+*.log
+*.tsbuildinfo
+*.local
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+# All user data, original documents, credentials, dev and test output
+.env
+.env.*
+!.env.example
+.data/
+tmp/
+*.sqlite*
+*.db
+*.db-*
+*.key
