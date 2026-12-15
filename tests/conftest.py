@@ -15,16 +15,16 @@ def app(tmp_path):
 
 
 @pytest.fixture
-def guest(app):
+def client(app):
     with TestClient(app, headers=HEADERS) as client:
         state(client)
         yield client
 
 
 @pytest.fixture
-def client(guest):
-    ok(guest.delete("/api/examples"))
-    return guest
+def guest(client):
+    ok(client.post("/api/examples"))
+    return client
 
 
 def ok(response):

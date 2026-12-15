@@ -265,9 +265,6 @@ def decide(doc: Document, subjects: list[dict], anchors=()) -> Match:
             reasons.append("文件名对应计划名称")
         ranked.append((score, subject, "，".join(reasons)))
 
-    # Personal matches take precedence even when the example uses a different alias.
-    if any(score >= 5 and not sub["sample"] for score, sub, _ in ranked):
-        ranked = [r for r in ranked if not r[1]["sample"]]
     ranked.sort(key=lambda v: v[0], reverse=True)
     score, best, reason = ranked[0]
     if score < 5:
@@ -284,7 +281,7 @@ def reclassify(db, user_id: str) -> int:
     # Existing matches in expired plans are archived. Newly uploaded files only go
     # to active plans. Corrections are stable unless the subject itself is removed.
     all_subjects = owned_subjects(db, user_id)
-    active = [s for s in all_subjects if s["deadline"] >= today().isoformat()]
+    active = [s for s in all_subjects if not s["sample"] and s["deadline"] >= today().isoformat()]
     if not active:
         db.execute(
             """UPDATE materials SET reason=? WHERE user_id=? AND subject_id IS NULL

@@ -101,7 +101,12 @@ function Sidebar({ hide }: { hide: () => void }) {
             <span>{p.title}</span>
           </button>
         ))}
-        {!plans.length && <span className="shortcut muted">还没有计划</span>}
+        {!plans.length && (
+          <button className="shortcut muted" onClick={() => open({ kind: 'plan' })}>
+            <Plus size={15} />
+            选择复习科目
+          </button>
+        )}
       </div>
       <div className="sidebar-bottom">
         {samples && (
@@ -336,7 +341,7 @@ export function App() {
   const value = { ...data, page, open, close, go, refresh, message, toggle, ai, configure }
   return (
     <Context.Provider value={value}>
-      <Shell menu={menu} setMenu={setMenu} />
+      <Shell key={data.user.id} menu={menu} setMenu={setMenu} />
       <Dialogs modals={modals} />
       {dragging && (
         <div className="drag-overlay">

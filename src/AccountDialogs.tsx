@@ -8,9 +8,8 @@ function syncOtherTabs() {
 }
 
 export function AuthDialog({ login = false }: { login?: boolean }) {
-  const { go, plans, refresh, message, materials, configure, hosted } = useStudy()
+  const { go, refresh, message, configure, hosted } = useStudy()
   const [signIn, setSignIn] = useState(login)
-  const [keep, setKeep] = useState(false)
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [visible, setVisible] = useState(false)
@@ -24,7 +23,6 @@ export function AuthDialog({ login = false }: { login?: boolean }) {
       await api('/auth/' + (signIn ? 'login' : 'register'), 'POST', {
         name: name.trim(),
         password: pw,
-        keep_examples: keep,
       })
       configure(null)
       await refresh()
@@ -37,7 +35,6 @@ export function AuthDialog({ login = false }: { login?: boolean }) {
       setBusy(false)
     }
   }
-  const samples = plans.some((p) => p.sample) || materials.some((f) => f.sample)
   return (
     <Modal
       title={signIn ? '登录 Studyroom' : '创建个人账号'}
@@ -86,16 +83,10 @@ export function AuthDialog({ login = false }: { login?: boolean }) {
               </button>
             </div>
           </div>
-          {!signIn && samples && (
-            <label className="checkbox">
-              <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-              保留体验空间的示例计划与资料
-            </label>
-          )}
           <p className="helper">
             {signIn
               ? '登录后将打开该账号的个人空间。当前体验资料仍保留在本浏览器的访客空间。'
-              : '注册将保留你自己创建的计划和上传的资料。请记好密码，当前版本不支持找回。'}
+              : '注册后会保留你创建的计划、上传的资料和个人进度，示例会自动移除。请记好密码，当前版本不支持找回。'}
           </p>
           {error && <Status error>{error}</Status>}
         </div>

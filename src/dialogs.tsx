@@ -3,7 +3,8 @@ import { Bell, CalendarClock, CheckSquare, ChevronRight, FolderSearch, Inbox, Se
 import { countdown, daysUntil, shortDate, useStudy, useTextSearch, type ModalState } from './data'
 import { AccountDialog, AIDialog, AuthDialog, RemoveExamples } from './AccountDialogs'
 import { FileDialog, UploadDialog } from './FileDialogs'
-import { PlanDialog, ScheduleDialog, TaskDialog } from './PlanDialogs'
+import { ScheduleDialog, TaskDialog } from './PlanDialogs'
+import { PlanForm } from './PlanForm'
 import { CourseIcon, Empty, Modal, Spinner, TypeIcon } from './ui'
 
 function SearchDialog() {
@@ -117,7 +118,7 @@ function ActiveDialog({ state }: { state: ModalState }) {
     case 'ai':
       return <AIDialog />
     case 'plan':
-      return <PlanDialog plan={plans.find((p) => p.id === state.id)} />
+      return <PlanForm plan={plans.find((p) => p.id === state.id)} />
     case 'upload':
       return <UploadDialog files={state.files} />
     case 'removeExamples':

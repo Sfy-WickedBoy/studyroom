@@ -8,12 +8,50 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
+  UserRound,
 } from 'lucide-react'
-import { ago, fullDate, progress, timeText, useStudy, weekDay } from './data'
-import { Empty, More, PlanGrid, TaskRow, TypeIcon } from './ui'
+import { ago, api, errorText, fullDate, progress, timeText, useStudy, weekDay } from './data'
+import { PlanForm } from './PlanForm'
+import { Empty, More, PlanGrid, Spinner, TaskRow, TypeIcon } from './ui'
+
+function GuestActions() {
+  const { open, refresh, message, materials } = useStudy()
+  const [busy, setBusy] = useState(false)
+  async function examples() {
+    setBusy(true)
+    try {
+      await api('/examples', 'POST')
+      await refresh()
+    } catch (err) {
+      message(errorText(err), true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="guest-actions">
+      <button
+        className="button primary hero-action"
+        onClick={() => open({ kind: 'auth', login: true })}
+        disabled={busy}
+      >
+        <UserRound />
+        登录 / 注册
+      </button>
+      {!materials.length && (
+        <button className="link-button" onClick={examples} disabled={busy}>
+          {busy && <Spinner />}查看示例
+          <ChevronRight size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function Overview() {
   const { plans, tasks, materials, user, today, go, open } = useStudy()
+  const first = !plans.length
+  const demo = plans.some((p) => p.sample) || materials.some((f) => f.sample)
   const todays = tasks.filter((t) => t.day === today)
   const remaining = todays.filter((t) => !t.done)
   const total = remaining.reduce((s, t) => s + t.minutes, 0)
@@ -30,7 +68,7 @@ export function Overview() {
   const heading = user.guest ? '你好，同学' : `你好，${user.name}`
   return (
     <div className="overview">
-      <section className="welcome">
+      <section className={first ? 'welcome first-welcome' : 'welcome'}>
         <div className="hero-copy">
           <div className="hero-date">
             <CalendarDays size={16} />
@@ -49,7 +87,13 @@ export function Overview() {
             </svg>
           </h2>
           <p>
-            {next ? (
+            {first ? (
+              user.guest ? (
+                '选择复习科目和截止日期，登录后可查看自己的计划。'
+              ) : (
+                '这次想复习哪些科目？选好后，上传的资料会自动归类。'
+              )
+            ) : next ? (
               <>
                 今天还有 <b>{remaining.length}</b> 项复习任务，
                 <span className="remaining-time">
@@ -66,124 +110,149 @@ export function Overview() {
               '今天没有安排任务，可以提前看看接下来的日程。'
             )}
           </p>
-          <button className="button primary hero-action" onClick={start}>
-            {next ? (
-              <>
-                <Play size={15} fill="currentColor" />
-                开始复习
-              </>
-            ) : needPlan ? (
-              <>
-                <Sparkles />
-                生成日程
-              </>
-            ) : !active.length ? (
-              <>
-                <Plus />
-                新建计划
-              </>
-            ) : (
-              <>
-                <CalendarDays />
-                查看日历
-              </>
-            )}
-          </button>
+          {first ? (
+            !!user.guest && <GuestActions />
+          ) : (
+            <button className="button primary hero-action" onClick={start}>
+              {next ? (
+                <>
+                  <Play size={15} fill="currentColor" />
+                  开始复习
+                </>
+              ) : needPlan ? (
+                <>
+                  <Sparkles />
+                  生成日程
+                </>
+              ) : !active.length ? (
+                <>
+                  <Plus />
+                  新建计划
+                </>
+              ) : (
+                <>
+                  <CalendarDays />
+                  查看日历
+                </>
+              )}
+            </button>
+          )}
         </div>
         <div className="hero-art">
           <img width="1872" height="816" src="/study-cat.png" alt="" fetchPriority="high" />
         </div>
       </section>
 
-      <section className="overview-plans">
-        <div className="section-title">
-          <h2>我的复习计划</h2>
-          <div className="actions">
-            {plans.length > 3 && <More onClick={() => go('plans')}>查看全部</More>}
-            {plans.length > 0 && (
-              <button className="link-button" onClick={() => open({ kind: 'plan' })}>
-                <Plus size={17} />
-                新建计划
-              </button>
-            )}
-          </div>
+      {demo && (
+        <div className="example-note">
+          <span>正在查看访客示例。示例课程、资料和进度不会保存到个人账号。</span>
+          <button className="text-button" onClick={() => open({ kind: 'removeExamples' })}>
+            <RotateCcw size={15} />
+            移除示例
+          </button>
         </div>
-        <PlanGrid plans={(active.length ? active : plans).slice(0, 3)} />
-      </section>
-      <div className="overview-columns">
-        <section className="card overview-panel today-panel">
+      )}
+      {first ? (
+        <PlanForm inline />
+      ) : (
+        <section className="overview-plans">
           <div className="section-title">
-            <h2>
-              今日任务{' '}
-              {count > 0 && (
-                <span className="total">
-                  {done}/{count}
-                </span>
-              )}
-            </h2>
-            <More onClick={() => go('calendar')}>复习日历</More>
-          </div>
-          {todays.length ? (
-            <div className="task-list">
-              {[...todays]
-                .sort((a, b) => a.done - b.done)
-                .slice(0, 5)
-                .map((t) => (
-                  <TaskRow key={t.id} task={t} />
-                ))}
-              {todays.length > 5 && (
-                <button className="link-button" onClick={() => go('calendar')}>
-                  查看全部 {todays.length} 项任务
-                  <ChevronRight size={15} />
+            <h2>我的复习计划</h2>
+            <div className="actions">
+              {plans.length > 3 && <More onClick={() => go('plans')}>查看全部</More>}
+              {plans.length > 0 && (
+                <button className="link-button" onClick={() => open({ kind: 'plan' })}>
+                  <Plus size={17} />
+                  新建计划
                 </button>
               )}
             </div>
-          ) : (
-            <Empty
-              icon={<CheckCheck />}
-              title="今天还没有任务"
-              action={
-                active.length > 0 && (
-                  <button className="link-button" onClick={start}>
-                    {needPlan ? '为计划生成日程' : '查看日历'}
+          </div>
+          <PlanGrid plans={(active.length ? active : plans).slice(0, 3)} />
+        </section>
+      )}
+      {(!first || materials.length > 0) && (
+        <div className={first ? '' : 'overview-columns'}>
+          {!first && (
+            <section className="card overview-panel today-panel">
+              <div className="section-title">
+                <h2>
+                  今日任务{' '}
+                  {count > 0 && (
+                    <span className="total">
+                      {done}/{count}
+                    </span>
+                  )}
+                </h2>
+                <More onClick={() => go('calendar')}>复习日历</More>
+              </div>
+              {todays.length ? (
+                <div className="task-list">
+                  {[...todays]
+                    .sort((a, b) => a.done - b.done)
+                    .slice(0, 5)
+                    .map((t) => (
+                      <TaskRow key={t.id} task={t} />
+                    ))}
+                  {todays.length > 5 && (
+                    <button className="link-button" onClick={() => go('calendar')}>
+                      查看全部 {todays.length} 项任务
+                      <ChevronRight size={15} />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <Empty
+                  icon={<CheckCheck />}
+                  title="今天还没有任务"
+                  action={
+                    active.length > 0 && (
+                      <button className="link-button" onClick={start}>
+                        {needPlan ? '为计划生成日程' : '查看日历'}
+                        <ChevronRight size={15} />
+                      </button>
+                    )
+                  }
+                >
+                  {!active.length ? '生成复习日程后，当天的任务会显示在这里。' : ''}
+                </Empty>
+              )}
+            </section>
+          )}
+          <section className="card overview-panel recent-panel">
+            <div className="section-title">
+              <h2>最近资料</h2>
+              <More onClick={() => go('materials')}>查看全部</More>
+            </div>
+            {materials.length ? (
+              <div className="recent-files">
+                {materials.slice(0, 4).map((f) => (
+                  <button
+                    className="recent-file"
+                    key={f.id}
+                    onClick={() => open({ kind: 'file', id: f.id })}
+                  >
+                    <TypeIcon format={f.format} />
+                    <span title={f.name}>{f.name}</span>
+                    <time>{ago(f.created_at)}</time>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Empty
+                icon={<CloudUpload />}
+                title="还没有上传资料"
+                action={
+                  <button className="link-button" onClick={() => open({ kind: 'upload' })}>
+                    上传第一份资料
                     <ChevronRight size={15} />
                   </button>
-                )
-              }
-            >
-              {!active.length ? '生成复习日程后，当天的任务会显示在这里。' : ''}
-            </Empty>
-          )}
-        </section>
-        <section className="card overview-panel recent-panel">
-          <div className="section-title">
-            <h2>最近资料</h2>
-            <More onClick={() => go('materials')}>查看全部</More>
-          </div>
-          {materials.length ? (
-            <div className="recent-files">
-              {materials.slice(0, 4).map((f) => (
-                <button className="recent-file" key={f.id} onClick={() => open({ kind: 'file', id: f.id })}>
-                  <TypeIcon format={f.format} />
-                  <span title={f.name}>{f.name}</span>
-                  <time>{ago(f.created_at)}</time>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <Empty
-              icon={<CloudUpload />}
-              title="还没有上传资料"
-              action={
-                <button className="link-button" onClick={() => open({ kind: 'upload' })}>
-                  上传第一份资料
-                  <ChevronRight size={15} />
-                </button>
-              }
-            />
-          )}
-        </section>
-      </div>
+                }
+              />
+            )}
+          </section>
+        </div>
+      )}
     </div>
   )
 }

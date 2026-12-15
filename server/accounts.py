@@ -10,7 +10,7 @@ from argon2.exceptions import VerificationError
 from fastapi import HTTPException, Request, Response
 
 from .db import connect, uid
-from .library import remove_examples, seed
+from .library import remove_examples
 
 PASSWORDS = PasswordHasher()
 MEMBER = "studyroom_member"
@@ -70,7 +70,6 @@ def bootstrap(db, request, response):
     guest_id = uid()
     db.execute("INSERT INTO users(id,name) VALUES (?,?)", (guest_id, "同学"))
     _issue(db, request, response, guest_id, guest=True)
-    seed(db, guest_id)
     return guest_id
 
 
@@ -104,8 +103,7 @@ def register(request: Request, response: Response, user_id, credentials):
             raise HTTPException(409, "请先退出当前账号")
         if db.execute("SELECT 1 FROM users WHERE login=?", (login,)).fetchone():
             raise HTTPException(409, "这个用户名已经被使用")
-        if not credentials.keep_examples:
-            remove_examples(db, user_id)
+        remove_examples(db, user_id)
         db.execute(
             "UPDATE users SET name=?, login=?, password=? WHERE id=?",
             (name, login, hashed, user_id),

@@ -1,0 +1,220 @@
+.first-welcome {
+  min-height: clamp(168px, 13vw, 205px);
+}
+.guest-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 17px;
+}
+.guest-actions .hero-action {
+  margin: 0;
+}
+.first-plan h2 {
+  margin-bottom: 16px;
+}
+.plan-builder {
+  --pad: clamp(22px, 2.2vw, 36px);
+  padding: var(--pad);
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: var(--pad);
+}
+.first-settings,
+.plan-time {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  min-width: 0;
+}
+.first-settings {
+  border-left: 1px solid var(--line);
+  padding-left: var(--pad);
+}
+.first-settings .primary {
+  height: 44px;
+  margin-top: auto;
+}
+.quick-dates,
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.quick-dates {
+  margin-top: -10px;
+}
+.quick-dates button,
+.suggestions button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border-radius: 9px;
+  background: #f6f8fc;
+  border: 1px solid transparent;
+  color: #53617c;
+  font-size: 13px;
+  font-weight: 500;
+}
+.quick-dates button {
+  min-height: 30px;
+  font-size: 12px;
+}
+.picker-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.picker-heading span {
+  color: var(--strong);
+  font-size: 12px;
+  background: var(--pale);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.picker-heading .link-button {
+  margin-left: auto;
+  font-size: 13px;
+}
+.plan-builder .picker-heading label {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.plan-builder .suggestions {
+  margin: 7px 0 10px;
+  gap: clamp(8px, 0.9vw, 15px);
+}
+.plan-builder .suggestions button {
+  justify-content: flex-start;
+  padding: 10px clamp(8px, 1.1vw, 18px);
+  min-height: clamp(58px, 4.6vw, 75px);
+  gap: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  background: #fff;
+  border-radius: 12px;
+  border-color: #e3e8f2;
+}
+.suggestions .course-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--on-tint);
+}
+.suggestions .course-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.suggestions button:hover,
+.quick-dates button:hover {
+  border-color: #b0bdfc;
+  color: var(--strong);
+  background: #f8f9ff;
+}
+.suggestions button[aria-pressed='true'],
+.quick-dates button[aria-pressed='true'] {
+  color: var(--strong);
+  background: #f1f4ff;
+  border-color: var(--primary);
+}
+.suggestion-check {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 11px;
+  height: 11px;
+}
+.plan-builder .suggestion-check {
+  width: 15px;
+  height: 15px;
+  top: 5px;
+  right: 5px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: white;
+}
+.course-chip {
+  max-width: 100%;
+}
+@media (min-width: 761px) and (max-width: 1110px) {
+  .plan-builder .suggestions button {
+    padding: 9px 4px;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .plan-builder .suggestions {
+    gap: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .plan-builder {
+    grid-template-columns: minmax(0, 1fr);
+    --pad: 18px;
+  }
+  .first-settings {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    padding: 18px 0 0;
+    gap: 14px;
+  }
+  .guest-actions {
+    gap: 12px;
+  }
+  .guest-actions .link-button {
+    font-size: 13px;
+    gap: 2px;
+  }
+  .first-plan h2 {
+    font-size: 17px;
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 570px) {
+  .plan-builder {
+    --pad: 15px;
+  }
+  .plan-builder .suggestions button {
+    flex-direction: column;
+    padding: 9px 1px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .first-welcome .hero-copy p {
+    width: 58%;
+  }
+  .first-welcome .hero-art {
+    width: 41%;
+    bottom: 12%;
+    right: 0;
+    height: 48%;
+  }
+  .guest-actions .link-button {
+    font-size: 12px;
+  }
+  .first-welcome .hero-copy .hero-action {
+    margin-top: 0;
+  }
+}
+@media (max-width: 380px) {
+  .plan-builder .suggestions button {
+    font-size: 12px;
+  }
+  .plan-builder .picker-heading label {
+    font-size: 14px;
+  }
+  .picker-heading {
+    gap: 5px;
+  }
+  .suggestions .suggestion-check {
+    width: 10px;
+    height: 10px;
+    right: 1px;
+    top: 1px;
+  }
+}

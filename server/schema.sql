@@ -68,6 +68,19 @@ CREATE TABLE IF NOT EXISTS drafts (
     fingerprint TEXT NOT NULL,
     payload TEXT NOT NULL
 );
+-- Some older accounts opted into keeping a guest demo. Preserve those rows while
+-- excluding them from every personal workspace, even for a still-valid session.
+CREATE VIEW IF NOT EXISTS workspace_plans AS
+    SELECT p.rowid AS seq, p.* FROM plans p JOIN users u ON u.id=p.user_id
+    WHERE p.sample=0 OR u.password IS NULL;
+CREATE VIEW IF NOT EXISTS workspace_materials AS
+    SELECT m.rowid AS seq, m.* FROM materials m JOIN users u ON u.id=m.user_id
+    WHERE m.sample=0 OR u.password IS NULL;
+CREATE VIEW IF NOT EXISTS workspace_tasks AS
+    SELECT t.rowid AS seq, p.user_id, t.* FROM tasks t JOIN workspace_plans p ON p.id=t.plan_id
+    WHERE t.material_id IS NULL OR EXISTS (
+        SELECT 1 FROM workspace_materials m WHERE m.id=t.material_id AND m.user_id=p.user_id
+    );
 -- Do not retain an old association after a file is moved between subjects.
 CREATE TRIGGER IF NOT EXISTS material_moved
 AFTER UPDATE OF subject_id ON materials

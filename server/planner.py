@@ -51,15 +51,15 @@ def snapshot(db, user_id, plan_id):
     files = rows(
         db,
         """SELECT m.id, m.name, m.body, m.digest, s.id AS subject_id, s.name AS course
-               FROM materials m JOIN subjects s ON s.id=m.subject_id
-               WHERE m.user_id=? AND s.plan_id=? ORDER BY m.rowid""",
+               FROM workspace_materials m JOIN subjects s ON s.id=m.subject_id
+               WHERE m.user_id=? AND s.plan_id=? ORDER BY m.seq""",
         user_id,
         plan_id,
     )
     tasks = rows(
         db,
         """SELECT id, day, done, minutes, title, material_id, subject_id
-               FROM tasks WHERE plan_id=? ORDER BY rowid""",
+               FROM workspace_tasks WHERE plan_id=? ORDER BY seq""",
         plan_id,
     )
     return {

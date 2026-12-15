@@ -373,7 +373,7 @@ export function FileDialog({ file, match = '' }: { file: Material; match?: strin
           <div>
             <Tag item={file} />
             {plan && plan.title !== subjectName(plans, file) && <small>所属计划 · {plan.title}</small>}
-            {!action && (
+            {!action && !file.sample && (
               <button className="link-button" onClick={() => act('move')}>
                 <FolderInput size={15} />
                 调整归类
@@ -389,19 +389,21 @@ export function FileDialog({ file, match = '' }: { file: Material; match?: strin
               <select value={target} onChange={(e) => select(e.target.value)}>
                 <option value="">移至待归类</option>
                 {!!file.manual && <option value="auto">恢复自动归类</option>}
-                {plans.map((p) => (
-                  <optgroup key={p.id} label={p.title + (p.sample ? '（示例）' : '')}>
-                    {p.subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {p.title} / {s.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+                {plans
+                  .filter((p) => !p.sample)
+                  .map((p) => (
+                    <optgroup key={p.id} label={p.title}>
+                      {p.subjects.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {p.title} / {s.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
               </select>
             </label>
             <p className="helper">手动调整后，系统将保留你的选择。需要时可以恢复自动归类。</p>
-            {!plans.length && (
+            {!plans.some((p) => !p.sample) && (
               <button className="link-button" onClick={() => open({ kind: 'plan' })}>
                 <Plus size={16} />
                 新建计划

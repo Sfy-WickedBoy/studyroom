@@ -109,6 +109,99 @@ def local_services():
             thread.join(timeout=3)
 
 
+def personal_journey(browser, base):
+    context = browser.new_context(locale="zh-CN", timezone_id="Asia/Shanghai")
+    page = context.new_page()
+    page.set_default_timeout(6500)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def credentials(name, action):
+        modal = page.get_by_role("dialog")
+        modal.get_by_label("用户名").fill(name)
+        modal.locator('input[type="password"]').fill("test-personal-password")
+        click(action)
+        expect(modal).not_to_be_visible()
+        expect(page.locator(".hero-copy h2")).to_contain_text(name)
+
+    def logout():
+        page.locator(".profile").click()
+        click("退出登录")
+        expect(page.locator(".profile")).to_contain_text("体验空间")
+
+    def screen(width, filename=None):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        if filename:
+            page.screenshot(path=SCREENSHOTS / filename, animations="disabled", full_page=True)
+
+    try:
+        page.goto(base)
+        expect(page.locator(".plan-builder")).to_be_visible()
+        screen(390, "mobile-guest.png")
+        screen(1360)
+        page.locator(".profile").click()
+        credentials("小周", "注册并进入")
+        page.reload()
+        expect(page.locator(".plan-builder")).to_be_visible()
+        screen(1360, "personal.png")
+        for width in (320, 360, 390, 540, 700, 768, 945, 1024, 1120, 1440, 1728):
+            screen(width)
+        screen(390, "mobile-personal.png")
+        selected = page.locator(".suggestions [aria-pressed=true]")
+        expect(selected).to_have_count(0)
+        expect(page.locator('input[type="date"]')).to_have_value("")
+        click("7 天后")
+        click("创建计划")
+        expect(page.get_by_role("alert")).to_contain_text("复习科目")
+        click("高等数学")
+        click("高等数学")
+        expect(selected).to_have_count(0)
+        click("大学物理")
+        click("换一组")
+        click("电路分析")
+        click("换一组")
+        expect(selected).to_have_count(1)
+        field = page.locator("#first-course-input")
+        field.fill("通信原理、信号与系统")
+        field.press("Enter")
+        click("移除通信原理")
+        expect(page.locator(".course-chip")).to_have_count(3)
+        page.get_by_role("spinbutton").fill("120")
+        page.get_by_placeholder("例如 大二上学期期末复习").fill("工科期末")
+        screen(320)
+        screen(390, "mobile-selected.png")
+        screen(1360, "selected.png")
+        screen(390)
+        click("创建计划")
+        expect(page.locator(".plan-top h2")).to_have_text("工科期末")
+        expect(page.locator(".plan-top")).to_contain_text("每天 120 分钟")
+        expect(page.locator(".plan-progress")).to_contain_text("已完成 0 / 0 项任务")
+        for name in ("大学物理", "电路分析", "信号与系统"):
+            expect(page.locator(".chips")).to_contain_text(name)
+        expect(page.locator(".chips")).not_to_contain_text("通信原理")
+        screen(1360)
+        logout()
+        page.locator(".profile").click()
+        credentials("小杨", "注册并进入")
+        expect(page.locator(".plan-builder")).to_be_visible()
+        expect(page.get_by_text("工科期末")).to_have_count(0)
+        click("数据结构")
+        logout()
+        expect(selected).to_have_count(0)
+        click("登录 / 注册")
+        credentials("小周", "登录")
+        expect(page.locator(".plan-card")).to_have_count(1)
+        expect(page.locator(".plan-card")).to_contain_text("工科期末")
+        assert not errors, errors
+        print("First-plan selection, account switching and responsive checks passed.")
+    finally:
+        context.close()
+
+
 def journey(browser, base):
     context = browser.new_context(
         viewport={"width": 1360, "height": 900},
@@ -143,6 +236,11 @@ def journey(browser, base):
 
     try:
         expect(page.get_by_role("heading", name="复习总览")).to_be_visible()
+        expect(page.locator(".suggestions [aria-pressed=true]")).to_have_count(0)
+        expect(page.locator(".plan-card")).to_have_count(0)
+        shot("guest")
+        click("查看示例")
+        expect(page.get_by_text("正在查看访客示例", exact=False)).to_be_visible()
         shot("overview")
         click("开始复习")
         item = dialog("复习任务")
@@ -158,10 +256,13 @@ def journey(browser, base):
         expect(page.get_by_text("2/4", exact=True)).to_be_visible()
         page.get_by_role("button", name="体验空间").click()
         register = dialog("创建个人账号")
+        expect(register.get_by_role("checkbox")).to_have_count(0)
         register.get_by_label("用户名").fill("陈同学")
         register.locator('input[type="password"]').fill("example-pass")
         click("注册并进入", register)
         expect(page.get_by_text("创建第一份复习计划")).to_be_visible()
+        expect(button("查看示例")).to_have_count(0)
+        expect(page.locator(".plan-card, .task-row, .recent-file")).to_have_count(0)
         shot("empty")
         click("上传资料")
         upload = dialog("上传资料")
@@ -331,5 +432,6 @@ if __name__ == "__main__":
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     with local_services() as base, sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=os.getenv("PW_CHROMIUM"))
+        personal_journey(browser, base)
         journey(browser, base)
         browser.close()

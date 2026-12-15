@@ -31,7 +31,6 @@ User = Annotated[str, Depends(current_user)]
 class Credentials(BaseModel):
     name: str = Field(max_length=48)
     password: SecretStr = Field(max_length=256)
-    keep_examples: bool = False
 
 
 class Plan(BaseModel):
@@ -87,6 +86,8 @@ def create_app(folder: Path | None = None):
     hosted = os.getenv("STUDYROOM_HOSTED") == "1"
     app.state.hosted = hosted
     app.state.db = initialize(folder)
+    with connect(app.state.db, write=True) as db:
+        library.detach_legacy_uploads(db)
     upload_slot = asyncio.Semaphore(1)
     member_mib = int(os.getenv("STUDYROOM_QUOTA_MIB", "1024"))
     guest_mib = int(os.getenv("STUDYROOM_GUEST_QUOTA_MIB", "100"))
@@ -183,9 +184,30 @@ def create_app(folder: Path | None = None):
         accounts.logout(request, response)
         return {"ok": True}
 
+    def require_guest(db, user):
+        if not db.execute(
+            "SELECT 1 FROM users WHERE id=? AND password IS NULL", (user,)
+        ).fetchone():
+            raise HTTPException(403, "示例仅在访客空间可用")
+
+    @app.post("/api/examples")
+    def show_examples(user: User):
+        with connect(app.state.db, write=True) as db:
+            require_guest(db, user)
+            if db.execute(
+                """SELECT 1 FROM plans WHERE user_id=? AND sample=0
+                   UNION ALL SELECT 1 FROM materials WHERE user_id=? AND sample=0 LIMIT 1""",
+                (user, user),
+            ).fetchone():
+                raise HTTPException(409, "已有个人计划或资料，无法加载示例")
+            if not db.execute("SELECT 1 FROM plans WHERE user_id=?", (user,)).fetchone():
+                library.seed(db, user)
+        return {"ok": True}
+
     @app.delete("/api/examples")
     def clear_examples(user: User):
         with connect(app.state.db, write=True) as db:
+            require_guest(db, user)
             return {"matched": library.remove_examples(db, user)}
 
     @app.post("/api/plans")
@@ -232,7 +254,19 @@ def create_app(folder: Path | None = None):
                     user,
                 ),
             )
-            if changed:
+            if plan["sample"]:
+                # Editing a demo creates a personal plan, without its fabricated progress.
+                db.execute("DELETE FROM tasks WHERE plan_id=?", (plan_id,))
+                db.execute("DELETE FROM drafts WHERE plan_id=?", (plan_id,))
+                db.execute(
+                    """UPDATE materials SET subject_id=NULL WHERE sample=1 AND user_id=?
+                       AND subject_id IN (SELECT id FROM subjects WHERE plan_id=?)""",
+                    (user, plan_id),
+                )
+                db.execute(
+                    "UPDATE plans SET source=NULL, changed=0, summary='' WHERE id=?", (plan_id,)
+                )
+            elif changed:
                 db.execute("DELETE FROM tasks WHERE plan_id=? AND done=0", (plan_id,))
                 db.execute("UPDATE plans SET changed=1, summary='' WHERE id=?", (plan_id,))
             return {"id": plan_id, "matched": library.rematch(db, user)}
@@ -290,7 +324,7 @@ def create_app(folder: Path | None = None):
     def preview(user: User, file_id: str):
         with connect(app.state.db) as db:
             row = db.execute(
-                """SELECT m.body,s.name FROM materials m LEFT JOIN subjects s ON s.id=m.subject_id
+                """SELECT m.body,s.name FROM workspace_materials m LEFT JOIN subjects s ON s.id=m.subject_id
                    WHERE m.id=? AND m.user_id=?""",
                 (file_id, user),
             ).fetchone()
@@ -311,8 +345,8 @@ def create_app(folder: Path | None = None):
         with connect(app.state.db) as db:
             rows = db.execute(
                 """SELECT id,substr(body,max(1,instr(lower(body),lower(?))-26),110) AS excerpt
-                   FROM materials WHERE user_id=? AND instr(lower(body),lower(?))>0
-                   ORDER BY rowid DESC""",
+                   FROM workspace_materials WHERE user_id=? AND instr(lower(body),lower(?))>0
+                   ORDER BY seq DESC""",
                 (key, user, key),
             )
             return {r["id"]: " ".join(r["excerpt"].split()) for r in rows}
@@ -321,7 +355,7 @@ def create_app(folder: Path | None = None):
     def download(user: User, file_id: str):
         with connect(app.state.db) as db:
             row = db.execute(
-                """SELECT m.name,o.content FROM materials m JOIN originals o ON o.material_id=m.id
+                """SELECT m.name,o.content FROM workspace_materials m JOIN originals o ON o.material_id=m.id
                    WHERE m.id=? AND m.user_id=?""",
                 (file_id, user),
             ).fetchone()
@@ -339,13 +373,13 @@ def create_app(folder: Path | None = None):
     def move(user: User, file_id: str, form: Move):
         with connect(app.state.db, write=True) as db:
             if form.subject_id is not None and form.subject_id not in {
-                s["id"] for s in owned_subjects(db, user)
+                s["id"] for s in owned_subjects(db, user) if not s["sample"]
             }:
                 raise HTTPException(404, "目标科目不存在")
             mode = 0 if form.automatic else 1 if form.subject_id else 2
             result = db.execute(
-                """UPDATE materials SET subject_id=?, reason=?, manual=?, sample=0
-                   WHERE id=? AND user_id=?""",
+                """UPDATE materials SET subject_id=?, reason=?, manual=?
+                   WHERE id=? AND user_id=? AND sample=0""",
                 (
                     form.subject_id,
                     ("", "手动指定科目", "手动移至待归类")[mode],
@@ -361,7 +395,11 @@ def create_app(folder: Path | None = None):
     @app.delete("/api/materials/{file_id}")
     def delete_file(user: User, file_id: str):
         with connect(app.state.db, write=True) as db:
-            result = db.execute("DELETE FROM materials WHERE id=? AND user_id=?", (file_id, user))
+            result = db.execute(
+                """DELETE FROM materials
+                   WHERE id IN (SELECT id FROM workspace_materials WHERE id=? AND user_id=?)""",
+                (file_id, user),
+            )
             if not result.rowcount:
                 raise HTTPException(404, "找不到这份资料")
             return {"matched": reclassify(db, user)}
@@ -375,8 +413,8 @@ def create_app(folder: Path | None = None):
     def complete(user: User, task_id: str, form: Done):
         with connect(app.state.db, write=True) as db:
             result = db.execute(
-                """UPDATE tasks SET done=? WHERE id=?
-                   AND plan_id IN (SELECT id FROM plans WHERE user_id=?)""",
+                """UPDATE tasks SET done=?
+                   WHERE id IN (SELECT id FROM workspace_tasks WHERE id=? AND user_id=?)""",
                 (form.done, task_id, user),
             )
             if not result.rowcount:

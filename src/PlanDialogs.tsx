@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Check,
@@ -10,233 +10,21 @@ import {
   RotateCcw,
   Settings2,
   Sparkles,
-  Trash2,
-  X,
 } from 'lucide-react'
 import {
-  addDays,
   api,
   byDay,
-  colors,
   daysUntil,
   errorText,
   shortDate,
   subjectName,
   useStudy,
   weekDay,
-  type Color,
   type Draft,
   type Plan,
   type Task,
 } from './data'
 import { Modal, Spinner, Status, Tag, TypeIcon } from './ui'
-
-export function PlanDialog({ plan }: { plan?: Plan }) {
-  const { plans, today, close, go, refresh, message } = useStudy()
-  const [title, setTitle] = useState(plan?.title ?? '')
-  const [subjects, setSubjects] = useState<string[]>(plan?.subjects.map((s) => s.name) ?? [])
-  const [value, setValue] = useState('')
-  const [deadline, setDeadline] = useState(plan?.deadline ?? addDays(today, 14))
-  const [minutes, setMinutes] = useState(String(plan?.daily_minutes ?? 90))
-  const [color, setColor] = useState<Color>(plan?.color ?? (Object.keys(colors)[plans.length % 6] as Color))
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [remove, askRemove] = useState(false)
-  const field = useRef<HTMLInputElement>(null)
-  const collect = () => [
-    ...new Set([
-      ...subjects,
-      ...value
-        .split(/[、,，;；\n]+/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ]),
-  ]
-  const add = () => {
-    setSubjects(collect())
-    setValue('')
-    field.current?.focus()
-  }
-  const save = async (event: FormEvent) => {
-    event.preventDefault()
-    setError('')
-    const names = collect()
-    if (!remove && (!names.length || names.length > 20)) {
-      setError('请填写 1 至 20 门复习科目')
-      field.current?.focus()
-      return
-    }
-    setBusy(true)
-    try {
-      if (remove && plan) {
-        await api('/plans/' + plan.id, 'DELETE')
-        await refresh()
-        go('plans')
-        message('计划已删除，原有资料已保留并重新归类')
-        return
-      }
-      const data = await api<{ id: string; matched: number }>(
-        plan ? '/plans/' + plan.id : '/plans',
-        plan ? 'PUT' : 'POST',
-        { title: title.trim(), subjects: names, deadline, daily_minutes: Number(minutes), color },
-      )
-      await refresh()
-      go('plan/' + data.id)
-      message(
-        (plan ? '已更新计划' : '已创建计划') + (data.matched ? `，重新归类了 ${data.matched} 份资料` : ''),
-      )
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Modal title={remove ? '删除复习计划' : plan ? '编辑复习计划' : '新建复习计划'} busy={busy}>
-      <form onSubmit={save}>
-        <div className="modal-body">
-          {remove ? (
-            <Status error>
-              删除「{plan?.title}」会移除该计划的日程与打卡记录。资料原件保留，系统会尝试重新归类。
-            </Status>
-          ) : (
-            <>
-              <label className="field">
-                <span>
-                  计划名称 <small>选填，默认使用科目名</small>
-                </span>
-                <input
-                  maxLength={60}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="例如 大二上学期期末复习"
-                />
-              </label>
-              <div className="field">
-                <label htmlFor="course-input">
-                  复习科目 <span className="required">*</span>
-                </label>
-                <div className="subject-entry" onClick={() => field.current?.focus()}>
-                  {subjects.map((s) => (
-                    <span className="course-chip" key={s}>
-                      {s}
-                      <button
-                        type="button"
-                        aria-label={'移除' + s}
-                        onClick={() => setSubjects(subjects.filter((item) => item !== s))}
-                      >
-                        <X size={14} />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    id="course-input"
-                    ref={field}
-                    placeholder={subjects.length ? '继续添加…' : '输入高等数学、大学英语等'}
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing) return
-                      if (['Enter', ',', '，', '、'].includes(e.key)) {
-                        e.preventDefault()
-                        add()
-                      }
-                      if (e.key === 'Backspace' && !value) setSubjects(subjects.slice(0, -1))
-                    }}
-                  />
-                  {value.trim() && (
-                    <button type="button" className="link-button" onClick={add}>
-                      添加
-                    </button>
-                  )}
-                </div>
-                <small>按回车添加多个科目，也可以用逗号隔开。</small>
-              </div>
-              <div className="form-line">
-                <label className="field">
-                  截止日期
-                  <input
-                    type="date"
-                    required
-                    value={deadline}
-                    min={today}
-                    max={addDays(today, 365)}
-                    onChange={(e) => setDeadline(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  每天复习时长（分钟）
-                  <input
-                    type="number"
-                    required
-                    min={15}
-                    max={480}
-                    value={minutes}
-                    onChange={(e) => setMinutes(e.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="field">
-                <span>计划颜色</span>
-                <div className="swatches">
-                  {(Object.keys(colors) as Color[]).map((c) => (
-                    <button
-                      type="button"
-                      key={c}
-                      className={`swatch tone-${c}`}
-                      aria-label={colors[c]}
-                      aria-pressed={c === color}
-                      onClick={() => setColor(c)}
-                    >
-                      {c === color && <Check size={16} strokeWidth={3} />}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {plan?.source ? (
-                <Status>
-                  {!!plan.sample && '保存后，此示例会转为个人计划。'}
-                  修改科目、截止日期或每日时长后，未完成的日程会清除，已完成的记录会保留。保存后可重新规划。
-                </Status>
-              ) : (
-                <Status>保存后，系统会分析资料库并把匹配的文件自动归入对应科目。</Status>
-              )}
-            </>
-          )}
-          {error && <Status error>{error}</Status>}
-        </div>
-        <footer className="modal-actions">
-          {plan && !remove && (
-            <button
-              type="button"
-              className="text-button text-red left"
-              disabled={busy}
-              onClick={() => {
-                setError('')
-                askRemove(true)
-              }}
-            >
-              <Trash2 size={16} />
-              删除计划
-            </button>
-          )}
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => (remove ? askRemove(false) : close())}
-            disabled={busy}
-          >
-            取消
-          </button>
-          <button className={`button ${remove ? 'danger' : 'primary'}`} disabled={busy}>
-            {busy && <Spinner />}
-            {remove ? '确认删除' : plan ? '保存修改' : '创建计划'}
-          </button>
-        </footer>
-      </form>
-    </Modal>
-  )
-}
 
 export function ScheduleDialog({ plan }: { plan: Plan }) {
   const { close, refresh, go, message, ai, providers, materials, today, open } = useStudy()

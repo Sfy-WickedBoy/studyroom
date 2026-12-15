@@ -56,7 +56,9 @@ def rows(db, sql: str, *args):
 
 
 def owned_plan(db, user_id: str, plan_id: str):
-    plan = db.execute("SELECT * FROM plans WHERE id=? AND user_id=?", (plan_id, user_id)).fetchone()
+    plan = db.execute(
+        "SELECT * FROM workspace_plans WHERE id=? AND user_id=?", (plan_id, user_id)
+    ).fetchone()
     if not plan:
         raise HTTPException(404, "找不到这个复习计划")
     return dict(plan)
@@ -66,7 +68,7 @@ def owned_subjects(db, user_id: str, plan_id: str | None = None):
     return rows(
         db,
         """SELECT s.id, s.name, s.plan_id, p.title AS plan_title, p.deadline, p.sample
-           FROM subjects s JOIN plans p ON p.id=s.plan_id
+           FROM subjects s JOIN workspace_plans p ON p.id=s.plan_id
            WHERE p.user_id=? AND (? IS NULL OR p.id=?) ORDER BY s.rowid""",
         user_id,
         plan_id,
@@ -83,7 +85,7 @@ def workspace(db, user_id: str):
     plans = rows(
         db,
         """SELECT id, title, deadline, daily_minutes, color, sample, source, summary, changed
-               FROM plans WHERE user_id=? ORDER BY rowid DESC""",
+               FROM workspace_plans WHERE user_id=? ORDER BY seq DESC""",
         user_id,
     )
     subjects = owned_subjects(db, user_id)
@@ -95,14 +97,14 @@ def workspace(db, user_id: str):
         db,
         """SELECT m.id, m.name, m.size, m.format, m.status, m.note, m.subject_id, m.reason,
                   m.manual, m.created_at, m.sample, s.plan_id, length(m.body) AS chars
-           FROM materials m LEFT JOIN subjects s ON s.id=m.subject_id
-           WHERE m.user_id=? ORDER BY m.rowid DESC""",
+           FROM workspace_materials m LEFT JOIN subjects s ON s.id=m.subject_id
+           WHERE m.user_id=? ORDER BY m.seq DESC""",
         user_id,
     )
     tasks = rows(
         db,
-        """SELECT t.* FROM tasks t JOIN plans p ON p.id=t.plan_id WHERE p.user_id=?
-           ORDER BY t.day, t.rowid""",
+        """SELECT id, plan_id, subject_id, material_id, day, title, detail, minutes, done
+           FROM workspace_tasks WHERE user_id=? ORDER BY day, seq""",
         user_id,
     )
     return {

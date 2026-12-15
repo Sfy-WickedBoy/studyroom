@@ -7,7 +7,35 @@ import pytest
 from conftest import HEADERS, apply, form, ok, plan, preview, state, upload
 from fastapi.testclient import TestClient
 
+from server import library, planner
+from server.api import create_app
 from server.db import connect
+
+
+def test_examples_are_opt_in_and_guest_only(client):
+    empty = state(client)
+    assert not any(empty[k] for k in ("plans", "materials", "tasks"))
+    ok(client.post("/api/examples"))
+    demo = state(client)
+    ok(client.post("/api/examples"))
+    assert state(client) == demo
+    ok(client.delete("/api/examples"))
+    assert state(client) == empty
+    plan(client, "生理学")
+    assert client.post("/api/examples").status_code == 409
+    ok(client.post("/api/auth/register", json={"name": "小新", "password": "test-pass"}))
+    assert client.post("/api/examples").status_code == 403
+    assert client.delete("/api/examples").status_code == 403
+
+
+def test_demo_progress_never_follows_a_customized_plan(guest):
+    pid = state(guest)["plans"][0]["id"]
+    ok(guest.put("/api/plans/" + pid, json=form("高等数学")))
+    ok(guest.post("/api/auth/register", json={"name": "夏同学", "password": "test-pass"}))
+    personal = state(guest)
+    assert [p["id"] for p in personal["plans"]] == [pid]
+    assert not personal["tasks"] and not personal["materials"]
+    assert not personal["plans"][0]["source"]
 
 
 def test_guest_registration_keeps_own_work_only(guest, app):
@@ -16,12 +44,14 @@ def test_guest_registration_keeps_own_work_only(guest, app):
     assert len(initial["materials"]) == 9
     assert initial["tasks"]
     file = upload(guest, "新笔记.txt", "二叉树遍历和链表反转")[0]
+    assert state(guest)["materials"][0]["plan_id"] is None
     pid = plan(guest, "高数")
     actual = upload(guest, "test.md", "高等数学：积分与极限")[0]
     assert state(guest)["materials"][0]["plan_id"] == pid
     credentials = {"name": "学生甲", "password": "temporary-password-88"}
     old_cookie = guest.cookies.get("studyroom_guest")
-    ok(guest.post("/api/auth/register", json=credentials))
+    # A stale client sending the retired opt-in must not import any demo data.
+    ok(guest.post("/api/auth/register", json={**credentials, "keep_examples": True}))
     saved = state(guest)
     assert not saved["user"]["guest"]
     assert saved["user"]["id"] == initial["user"]["id"]
@@ -54,6 +84,63 @@ def test_guest_registration_keeps_own_work_only(guest, app):
     assert state(guest) == saved
 
 
+def test_existing_member_with_demos_keeps_only_personal_work(client, app, tmp_path):
+    credentials = {"name": "老用户", "password": "test-pass"}
+    ok(client.post("/api/auth/register", json=credentials))
+    pid = plan(client, "高等数学", title="高等数学")
+    upload(client, "笔记.txt", "偏导数与定积分")
+    ok(apply(client, pid, preview(client, pid)))
+    task = state(client)["tasks"][0]
+    ok(client.patch("/api/tasks/" + task["id"], json={"done": True}))
+    original = state(client)
+    uid = original["user"]["id"]
+    fid = upload(client, "自制讲义.txt", "微积分与高等数学")[0]["id"]
+    # Simulate an installation upgraded while a member still has an active session.
+    with connect(app.state.db, write=True) as db:
+        library.seed(db, uid)
+        demo = db.execute("SELECT id,subject_id FROM materials WHERE sample=1 LIMIT 1").fetchone()
+        old_plan, old_task = db.execute(
+            "SELECT plan_id,id FROM tasks WHERE material_id=? LIMIT 1", (demo["id"],)
+        ).fetchone()
+        db.execute(
+            "UPDATE materials SET subject_id=?,manual=1 WHERE id=?", (demo["subject_id"], fid)
+        )
+    create_app(tmp_path)
+    personal = state(client)
+    assert [p["id"] for p in personal["plans"]] == [pid]
+    assert personal["tasks"] == original["tasks"]
+    assert len(personal["materials"]) == 2
+    assert all(m["plan_id"] == pid and not m["sample"] for m in personal["materials"])
+    assert not personal["materials"][0]["manual"]
+    create_app(tmp_path)
+    assert state(client) == personal
+    ok(client.post("/api/auth/logout"))
+    ok(client.post("/api/auth/login", json=credentials))
+    assert state(client) == personal
+    old = "/api/materials/" + demo["id"]
+    assert client.get(old).status_code == 404
+    assert client.get(old + "/download").status_code == 404
+    assert client.patch(old, json={"subject_id": None}).status_code == 404
+    assert client.delete(old).status_code == 404
+    assert (
+        client.patch("/api/materials/" + fid, json={"subject_id": demo["subject_id"]}).status_code
+        == 404
+    )
+    assert client.patch("/api/tasks/" + old_task, json={"done": True}).status_code == 404
+    assert client.post("/api/plans/" + old_plan + "/preview", json={}).status_code == 404
+    assert client.delete("/api/plans/" + old_plan).status_code == 404
+    assert not ok(client.post("/api/search", json={"query": "Calculus"}))
+    with connect(app.state.db) as db:
+        assert db.execute("SELECT count(*) FROM materials WHERE sample=1").fetchone()[0] == 9
+        snapshot = planner.snapshot(db, uid, pid)
+        assert {m["id"] for m in snapshot["files"]} == {m["id"] for m in personal["materials"]}
+    sample = library.example_file("高等数学期末复习重点.pdf")
+    own = upload(client, "我的讲义.pdf", sample.data)[0]
+    assert not own["duplicate"] and len(state(client)["materials"]) == 3
+    assert upload(client, "副本.pdf", sample.data)[0]["duplicate"]
+    assert client.get("/api/materials/" + own["id"] + "/download").content == sample.data
+
+
 def test_every_resource_is_scoped_to_its_owner(client, app):
     pid = plan(client, "数据结构")
     fid = upload(client, "笔记.md", "二叉树的遍历")[0]["id"]
@@ -64,6 +151,8 @@ def test_every_resource_is_scoped_to_its_owner(client, app):
     draft = preview(client, pid)
     with TestClient(app, headers=HEADERS) as other:
         assert other.get("/api/materials/" + fid).status_code == 401
+        state(other)
+        plan(other, "数据结构")
         second = state(other)
         foreign = second["plans"][0]["subjects"][0]["id"]
         assert first["user"]["id"] != second["user"]["id"]

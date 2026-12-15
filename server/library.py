@@ -24,9 +24,13 @@ class File:
 def insert_file(db, user_id, item: File, *, sample=False, subject_id=None, minutes_ago=0):
     digest = hashlib.sha256(item.data).hexdigest()
     existing = db.execute(
-        "SELECT id FROM materials WHERE user_id=? AND digest=?", (user_id, digest)
+        "SELECT id,sample FROM materials WHERE user_id=? AND digest=?", (user_id, digest)
     ).fetchone()
-    if existing:
+    if existing and existing["sample"] and not sample:
+        # A deliberate upload of a demo file belongs to the student. Keep the
+        # original demo intact without letting it occupy the user's dedup key.
+        db.execute("UPDATE materials SET digest='example:' || id WHERE id=?", (existing["id"],))
+    elif existing:
         return {"id": existing["id"], "name": item.name, "duplicate": True}
     file_id = uid()
     db.execute(
@@ -70,6 +74,19 @@ def remove_examples(db, user_id):
     db.execute("DELETE FROM materials WHERE user_id=? AND sample=1", (user_id,))
     db.execute("DELETE FROM plans WHERE user_id=? AND sample=1", (user_id,))
     return rematch(db, user_id)
+
+
+def detach_legacy_uploads(db):
+    """Repair only personal uploads still assigned to a now-hidden demo subject."""
+    affected = db.execute(
+        """UPDATE materials SET subject_id=NULL, manual=0, reason=''
+           WHERE sample=0 AND subject_id IN (
+               SELECT s.id FROM subjects s JOIN plans p ON p.id=s.plan_id
+               JOIN users u ON u.id=p.user_id WHERE p.sample=1 AND u.password IS NOT NULL
+           ) RETURNING user_id"""
+    )
+    for user_id in {row[0] for row in affected}:
+        reclassify(db, user_id)
 
 
 def rematch(db, user_id):
