@@ -2,10 +2,13 @@
 
 import contextlib
 import io
+import math
+import os
 import re
 import threading
 import zipfile
 from dataclasses import dataclass
+from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
@@ -68,7 +71,6 @@ OFFICE_EXT = {"docx", "pptx", "xlsx", "docm", "pptm", "xlsm", "odt", "odp", "ods
 
 _pdf_lock = threading.Lock()  # PDFium must not be called concurrently.
 _ocr_lock = threading.Lock()
-_ocr_engine = None
 
 
 @dataclass(frozen=True)
@@ -105,19 +107,46 @@ def _decode(data: bytes):
     return data.decode("utf-8", errors="replace")
 
 
+@lru_cache(maxsize=1)
+def _ocr_engine(hosted: bool):
+    import onnxruntime
+    from rapidocr_onnxruntime import RapidOCR
+
+    onnxruntime.disable_telemetry_events()
+    # Default detection enlarges short strips, defeating the pixel budget.
+    options = dict(det_limit_type="max", min_side_len=1, rec_batch_num=1, cls_batch_num=2)
+    return RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1, **(options if hosted else {}))
+
+
+def _read_page(image: Image.Image, engine, pixel_limit: int):
+    """Recognize wide, overlapping bands. Own each line by its vertical center."""
+    padding = 56
+    max_height = pixel_limit // image.width
+    bands = (
+        1 if image.height <= max_height else math.ceil(image.height / (max_height - 2 * padding))
+    )
+    for i in range(bands):
+        start = i * image.height // bands
+        end = (i + 1) * image.height // bands
+        top = max(0, start - padding)
+        region = (0, top, image.width, min(image.height, end + padding))
+        lines, _ = engine(image if bands == 1 else image.crop(region))
+        for box, text, score in lines or ():
+            center = top + sum(y for _, y in box) / len(box)
+            if score >= 0.45 and start <= center < end:
+                yield text
+
+
 def _ocr(image: Image.Image) -> str:
-    global _ocr_engine
     if image.width * image.height > 32_000_000:
         raise ReadError("图片分辨率过高，请压缩后再上传")
-    image = ImageOps.exif_transpose(image)
-    image.thumbnail((1900, 1900))
+    hosted = os.getenv("STUDYROOM_HOSTED") == "1"
+    side = 1650 if hosted else 1900
+    # Let JPEG decoders reduce the resolution before allocating a full-sized copy.
+    image.thumbnail((side, side))
+    image = ImageOps.exif_transpose(image).convert("RGB")
     with _ocr_lock:
-        if _ocr_engine is None:
-            from rapidocr_onnxruntime import RapidOCR
-
-            _ocr_engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-        lines, _ = _ocr_engine(image.convert("RGB"))
-    return "\n".join(item[1] for item in lines or [] if item[2] >= 0.45)
+        return "\n".join(_read_page(image, _ocr_engine(hosted), 600_000 if hosted else side**2))
 
 
 def _pdf(data: bytes):
@@ -345,7 +374,7 @@ def extract(name: str, data: bytes) -> Extraction:
         elif ext in IMAGE_EXT:
             with Image.open(io.BytesIO(data)) as image:
                 text = _ocr(image)
-            note, status = "本地 OCR 文字识别，建议核对公式与手写内容", "ocr"
+            note, status = "OCR 文字识别，建议核对公式与手写内容", "ocr"
         elif ext == "pdf":
             text, note = _pdf(data)
             if "使用 OCR" in note:
@@ -355,7 +384,7 @@ def extract(name: str, data: bytes) -> Extraction:
         ):
             text, images = _office(data)
             if images:
-                note, status = f"已提取正文，并对 {images} 张内嵌图片使用本地 OCR", "ocr"
+                note, status = f"已提取正文，并对 {images} 张内嵌图片使用 OCR", "ocr"
         elif ext == "rtf" or (ext in {"doc", "wps"} and data.startswith(b"{\\rtf")):
             from striprtf.striprtf import rtf_to_text
 

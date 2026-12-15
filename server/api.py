@@ -1,8 +1,10 @@
 """Local Studyroom API and production SPA host."""
 
+import asyncio
 import json
 import os
 import re
+import shutil
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -82,15 +84,23 @@ class Apply(BaseModel):
 
 def create_app(folder: Path | None = None):
     app = FastAPI(title="Studyroom", docs_url=None, redoc_url=None, openapi_url=None)
+    hosted = os.getenv("STUDYROOM_HOSTED") == "1"
+    app.state.hosted = hosted
     app.state.db = initialize(folder)
+    upload_slot = asyncio.Semaphore(1)
+    member_mib = int(os.getenv("STUDYROOM_QUOTA_MIB", "1024"))
+    guest_mib = int(os.getenv("STUDYROOM_GUEST_QUOTA_MIB", "100"))
+    extra_hosts = [h.strip() for h in os.getenv("STUDYROOM_HOSTS", "").split(",") if h.strip()]
+    if hosted and ("*" in extra_hosts or min(member_mib, guest_mib) <= 0):
+        raise ValueError("服务器模式需要明确的主机名和正数存储配额")
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=[
             "localhost",
             "127.0.0.1",
             "[::1]",
-            "testserver",
-            *os.environ.get("STUDYROOM_HOSTS", "").split(","),
+            *([] if hosted else ["testserver"]),
+            *extra_hosts,
         ],
     )
 
@@ -110,7 +120,16 @@ def create_app(folder: Path | None = None):
                 or request.headers.get("transfer-encoding")
             ):
                 return JSONResponse({"detail": "请求过大，单个文件上限为 50 MB"}, status_code=413)
-        response = await call_next(request)
+        if hosted and request.method == "POST" and request.url.path == "/api/materials":
+            # Bound memory before multipart parsing and OCR on a small, single-worker server.
+            if upload_slot.locked():
+                return JSONResponse({"detail": "还有资料正在解析，请稍后重试"}, status_code=429)
+            if shutil.disk_usage(app.state.db.parent).free < 1024 * MIB:
+                return JSONResponse({"detail": "服务器剩余空间不足，请联系管理员"}, status_code=507)
+            async with upload_slot:
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Frame-Options"] = "DENY"
@@ -129,7 +148,7 @@ def create_app(folder: Path | None = None):
 
     @app.exception_handler(sqlite3.OperationalError)
     async def storage_error(_request, _exc):
-        return JSONResponse({"detail": "本地存储暂时不可用，请检查剩余空间后重试"}, status_code=503)
+        return JSONResponse({"detail": "存储暂时不可用，请稍后重试或联系管理员"}, status_code=503)
 
     @app.get("/api/health")
     def health():
@@ -140,6 +159,9 @@ def create_app(folder: Path | None = None):
         with connect(app.state.db, write=True) as db:
             user_id = accounts.bootstrap(db, request, response)
             result = workspace(db, user_id)
+        result["hosted"] = hosted
+        if hosted:
+            result["quota_mib"] = guest_mib if result["user"]["guest"] else member_mib
         result["providers"] = [
             {"id": k, "name": v[0], "url": v[1], "model": v[2]}
             for k, v in planner.providers().items()
@@ -249,6 +271,18 @@ def create_app(folder: Path | None = None):
         items = [library.File(n, b, extract(n, b)) for n, b in parts]
         with connect(app.state.db, write=True) as db:
             results = [library.insert_file(db, user, item) for item in items]
+            if hosted:
+                # Check after deduplication, inside the transaction, so failed batches roll back.
+                guest = db.execute(
+                    "SELECT password IS NULL FROM users WHERE id=?", (user,)
+                ).fetchone()[0]
+                quota = guest_mib if guest else member_mib
+                count, total_size = db.execute(
+                    "SELECT count(*), coalesce(sum(size),0) FROM materials WHERE user_id=? AND sample=0",
+                    (user,),
+                ).fetchone()
+                if total_size > quota * MIB or count > 500:
+                    raise HTTPException(413, f"资料总量上限为 {quota} MiB、500 份，请先清理资料")
             matched = reclassify(db, user) if any(not r["duplicate"] for r in results) else 0
             return {"files": results, "matched": matched}
 

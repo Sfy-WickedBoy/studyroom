@@ -7,7 +7,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from server.classify import Document, decide
-from server.extract import MAX_BODY, ReadError, extract, filename, unpack
+from server.extract import MAX_BODY, ReadError, _read_page, extract, filename, unpack
 from server.legacy import _powerpoint_records, _word_pieces
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "server/examples"
@@ -94,6 +94,38 @@ def test_local_ocr_including_scan_and_image_slides(lecture, fmt):
     result = extract("lecture." + fmt, buf.getvalue())
     assert keyword in result.body.casefold(), result
     assert "OCR" in result.note
+
+
+def test_server_ocr_bands_respect_memory_limit_and_do_not_repeat_lines():
+    page = Image.new("I", (1170, 1650))
+    for y in range(page.height):
+        page.putpixel((0, y), y)
+    centers = [12, 407, 412, 418, 825, 1240, 1640]
+
+    def recognize(band):
+        assert band.width * band.height <= 600_000
+        offset = band.getpixel((0, 0))
+        return [
+            ([(0, y - offset - 5), (40, y - offset + 5)], str(y), 0.99)
+            for y in centers
+            if offset <= y < offset + band.height
+        ], None
+
+    assert list(_read_page(page, recognize, 600_000)) == list(map(str, centers))
+
+
+def test_hosted_ocr_camera_page(monkeypatch):
+    monkeypatch.setenv("STUDYROOM_HOSTED", "1")
+    page = Image.new("RGB", (2200, 3100), "white")
+    draw = ImageDraw.Draw(page)
+    face = ImageFont.load_default(size=78)
+    for y, label in [(120, "Linear algebra"), (1520, "Matrix"), (2860, "Vector")]:
+        draw.text((130, y), label, fill="black", font=face)
+    jpeg = io.BytesIO()
+    page.save(jpeg, format="JPEG", quality=90)
+    item = extract("photo.jpg", jpeg.getvalue())
+    assert item.status == "ocr"
+    assert all(word in item.body.casefold() for word in ["linear", "matrix", "vector"])
 
 
 def courses(*names):

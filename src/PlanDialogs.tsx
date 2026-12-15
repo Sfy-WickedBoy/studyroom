@@ -293,7 +293,7 @@ export function ScheduleDialog({ plan }: { plan: Plan }) {
         {draft ? (
           <>
             <div className="draft-heading">
-              <span className="total">{draft.source === 'ai' ? 'AI 规划' : '本地规划'}</span>
+              <span className="total">{draft.source === 'ai' ? 'AI 规划' : '规则排期'}</span>
               <strong>
                 {grouped.length} 天 · {draft.tasks.length} 项任务
               </strong>
@@ -363,7 +363,7 @@ export function ScheduleDialog({ plan }: { plan: Plan }) {
                 disabled={busy}
               >
                 <ListChecks />
-                <strong>本地排期</strong>
+                <strong>规则排期</strong>
                 <span>按资料和科目安排梳理、练习与回顾，不需要密钥。</span>
               </button>
               <button
@@ -392,7 +392,7 @@ export function ScheduleDialog({ plan }: { plan: Plan }) {
                     {provider?.name ?? '所选模型服务'}，可能产生费用。原文件、其他计划和待归类资料不会发送。
                   </Status>
                 ) : (
-                  <Status error>本计划还没有可读取正文的资料。请先上传资料，或选择本地排期。</Status>
+                  <Status error>本计划还没有可读取正文的资料。请先上传资料，或选择规则排期。</Status>
                 )}
               </>
             )}

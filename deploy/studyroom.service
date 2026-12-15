@@ -1,0 +1,50 @@
+[Unit]
+Description=Studyroom study planner
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=6
+
+[Service]
+Type=exec
+User=studyroom
+DynamicUser=yes
+WorkingDirectory=/opt/studyroom/current
+StateDirectory=studyroom
+StateDirectoryMode=0700
+UMask=0077
+Environment=STUDYROOM_HOSTED=1
+Environment=STUDYROOM_DATA=/var/lib/studyroom
+Environment=STUDYROOM_PORT=18173
+Environment=STUDYROOM_PROXY=--no-proxy-headers
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 OPENCV_FOR_THREADS_NUM=1
+Environment=MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072
+EnvironmentFile=-/etc/studyroom/environment
+ExecStart=/opt/studyroom/current/.venv/bin/python -m uvicorn server.main:app --host 127.0.0.1 --port ${STUDYROOM_PORT} ${STUDYROOM_PROXY} --no-access-log --no-server-header --limit-concurrency 24
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+MemoryHigh=440M
+MemoryMax=560M
+CPUQuota=150%
+TasksMax=96
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

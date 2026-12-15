@@ -22,9 +22,14 @@ def _hash(token: str):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _cookie(request: Request, name: str) -> str:
+    # Cookies ignore the port. A localhost tunnel may share a browser with the desktop app.
+    return "hosted_" + name if request.app.state.hosted else name
+
+
 def _identity(db, request: Request):
     for name in (MEMBER, GUEST):
-        value = request.cookies.get(name)
+        value = request.cookies.get(_cookie(request, name))
         if not value:
             continue
         row = db.execute(
@@ -38,7 +43,7 @@ def _identity(db, request: Request):
 
 
 def _issue(db, request: Request, response: Response, user_id, *, guest=False):
-    name = GUEST if guest else MEMBER
+    name = _cookie(request, GUEST if guest else MEMBER)
     token = secrets.token_urlsafe(32)
     db.execute(
         "DELETE FROM sessions WHERE hash=? OR expires<=?",
@@ -106,7 +111,9 @@ def register(request: Request, response: Response, user_id, credentials):
             (name, login, hashed, user_id),
         )
         db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        response.delete_cookie(GUEST, path="/")
+        response.delete_cookie(
+            _cookie(request, GUEST), path="/", secure=request.url.scheme == "https"
+        )
         _issue(db, request, response, user_id)
 
 
@@ -128,6 +135,7 @@ def login(request: Request, response: Response, credentials):
 
 
 def logout(request, response):
+    name = _cookie(request, MEMBER)
     with connect(request.app.state.db, write=True) as db:
-        db.execute("DELETE FROM sessions WHERE hash=?", (_hash(request.cookies.get(MEMBER, "")),))
-    response.delete_cookie(MEMBER, path="/")
+        db.execute("DELETE FROM sessions WHERE hash=?", (_hash(request.cookies.get(name, "")),))
+    response.delete_cookie(name, path="/", secure=request.url.scheme == "https")

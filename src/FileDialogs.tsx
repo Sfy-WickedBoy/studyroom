@@ -37,7 +37,7 @@ function groupFiles(list: File[]) {
 }
 
 export function UploadDialog({ files = [] }: { files?: File[] }) {
-  const { user, plans, materials, open, close, go, refresh } = useStudy()
+  const { user, plans, materials, open, close, go, refresh, hosted, quota_mib } = useStudy()
   const input = useRef<HTMLInputElement>(null)
   const start = useRef(false)
   const [running, setRunning] = useState('')
@@ -93,7 +93,15 @@ export function UploadDialog({ files = [] }: { files?: File[] }) {
   const paste = () =>
     void importFiles([new File([body], (name.trim() || '课堂笔记') + '.txt', { type: 'text/plain' })])
   return (
-    <Modal title="上传资料" busy={!!running} subtitle="无需选择科目，系统会自动匹配你的复习计划。">
+    <Modal
+      title="上传资料"
+      busy={!!running}
+      subtitle={
+        hosted
+          ? '资料将保存在本站服务器，系统会自动匹配你的复习计划。'
+          : '无需选择科目，系统会自动匹配你的复习计划。'
+      }
+    >
       <div className="modal-body">
         <div className="tabs fit">
           <button
@@ -142,8 +150,8 @@ export function UploadDialog({ files = [] }: { files?: File[] }) {
               <span>支持多选和 ZIP 批量导入，单文件最大 50 MB</span>
             </button>
             <p className="helper">
-              可读取
-              PDF、Word、PPT、Excel、图片、文本和代码等。图片与扫描件在本地识别。其他格式会保留原件，按文件名分析。
+              可读取 PDF、Word、PPT、Excel、图片、文本和代码等。图片与扫描件在
+              {hosted ? '本站服务器' : '本地'}识别。其他格式会保留原件，按文件名分析。
             </p>
           </>
         ) : (
@@ -168,6 +176,13 @@ export function UploadDialog({ files = [] }: { files?: File[] }) {
               />
             </label>
           </>
+        )}
+        {hosted && quota_mib && (
+          <p className="helper">
+            {user.guest ? '体验空间' : '个人空间'}已用{' '}
+            {sizeText(materials.reduce((sum, file) => sum + (file.sample ? 0 : file.size), 0))}，共{' '}
+            {quota_mib} MiB，最多保存 500 份个人资料。
+          </p>
         )}
         {!plans.length && (
           <Status>当前没有复习计划，资料会先进入待归类区。创建计划后会自动重新分析。</Status>

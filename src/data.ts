@@ -52,6 +52,8 @@ export type Provider = { id: string; name: string; model: string; url: string }
 export type AI = { provider: string; model: string; api_key: string }
 export type Workspace = {
   user: { id: string; name: string; guest: number }
+  hosted: boolean
+  quota_mib?: number
   today: string
   plans: Plan[]
   tasks: Task[]
@@ -112,9 +114,10 @@ export async function api<T = void>(url: string, method = 'GET', payload?: unkno
   try {
     response = await fetch('/api' + url, { method, headers, body, credentials: 'same-origin' })
   } catch {
-    throw new Error('连接本地服务失败，请检查服务是否已启动')
+    throw new Error('暂时无法连接 Studyroom，请检查网络或稍后重试')
   }
   const result = await response.json().catch(() => null)
+  if (response.status === 429 && !result?.detail) throw new Error('请求过于频繁，请稍后重试')
   if (!response.ok) throw new Error(result?.detail || `请求失败（${response.status}）`)
   if (!result) throw new Error('服务返回了无法读取的内容')
   return result as T

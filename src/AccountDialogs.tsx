@@ -8,7 +8,7 @@ function syncOtherTabs() {
 }
 
 export function AuthDialog({ login = false }: { login?: boolean }) {
-  const { go, plans, refresh, message, materials, configure } = useStudy()
+  const { go, plans, refresh, message, materials, configure, hosted } = useStudy()
   const [signIn, setSignIn] = useState(login)
   const [keep, setKeep] = useState(false)
   const [name, setName] = useState('')
@@ -42,7 +42,11 @@ export function AuthDialog({ login = false }: { login?: boolean }) {
     <Modal
       title={signIn ? '登录 Studyroom' : '创建个人账号'}
       busy={busy}
-      subtitle="使用本机账号，单独保存每位同学的计划、资料与进度。"
+      subtitle={
+        hosted
+          ? '账号、资料和学习进度保存在本站服务器。换设备时可登录同一账号。'
+          : '使用本机账号，单独保存每位同学的计划、资料与进度。'
+      }
     >
       <form onSubmit={save}>
         <div className="modal-body">
@@ -116,7 +120,7 @@ export function AuthDialog({ login = false }: { login?: boolean }) {
   )
 }
 export function AccountDialog() {
-  const { user, plans, materials, configure, go, refresh, message } = useStudy()
+  const { user, plans, materials, configure, go, refresh, message, hosted } = useStudy()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const exit = async () => {
@@ -146,7 +150,10 @@ export function AccountDialog() {
             </p>
           </div>
         </div>
-        <Status>资料保存在这台电脑的 Studyroom 服务中。使用其他账号登录时，无法查看你的个人空间。</Status>
+        <Status>
+          资料保存在{hosted ? '本站服务器' : '这台电脑的 Studyroom 服务'}
+          中。使用其他账号登录时，无法查看你的个人空间。
+        </Status>
         {error && <Status error>{error}</Status>}
       </div>
       <footer className="modal-actions">
@@ -160,7 +167,7 @@ export function AccountDialog() {
 }
 
 export function AIDialog() {
-  const { ai, providers, configure, close } = useStudy()
+  const { ai, providers, configure, close, hosted } = useStudy()
   const [provider, setProvider] = useState(providers.find((p) => p.id === ai?.provider) ?? providers[0])
   const [model, setModel] = useState(ai?.model ?? provider.model)
   const [key, setKey] = useState(ai?.api_key ?? '')
@@ -237,11 +244,11 @@ export function AIDialog() {
               <KeyRound size={16} />
               仅本次打开页面时有效
             </span>
-            密钥只保存在当前页面内存中，刷新或退出登录后清除。只有在计划内确认生成 AI
-            日程时才会调用服务，可能产生费用。
+            刷新页面或退出登录会清除密钥。确认生成 AI 日程时，{hosted ? '本站服务器' : '本机服务'}
+            会使用密钥请求所选模型，可能产生费用。密钥不会写入数据库。
           </Status>
           <p className="helper">
-            设置后，进入复习计划，点击“生成日程”或“重新规划”，选择“AI 规划”。不配置密钥也可以使用本地排期。
+            设置后，进入复习计划，点击“生成日程”或“重新规划”，选择“AI 规划”。不配置密钥也可以使用规则排期。
           </p>
           {error && <Status error>{error}</Status>}
         </div>

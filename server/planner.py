@@ -145,7 +145,7 @@ def ai_input(data):
     plan = data["plan"]
     files = [f for f in data["files"] if f["body"].strip()][:MAX_AI_FILES]
     if not files:
-        raise HTTPException(422, "该计划还没有可读取正文的资料，请先上传资料，或使用本地排期")
+        raise HTTPException(422, "该计划还没有可读取正文的资料，请先上传资料，或使用规则排期")
     budget = min(5000, MAX_AI_CHARS // len(files))
     prompt = {
         "start": data["today"],
@@ -218,9 +218,9 @@ def query_model(provider, model, api_key, prompt):
             raise ValueError
         return payload
     except httpx.HTTPError as exc:
-        raise HTTPException(502, "无法连接到 AI 服务，请检查网络或切换至本地排期") from exc
+        raise HTTPException(502, "无法连接到 AI 服务，请检查网络或切换至规则排期") from exc
     except (KeyError, ValueError, IndexError, TypeError, AttributeError) as exc:
-        raise HTTPException(502, "AI 返回的日程格式无法识别，请重试或切换至本地排期") from exc
+        raise HTTPException(502, "AI 返回的日程格式无法识别，请重试或切换至规则排期") from exc
 
 
 def _ai_units(data, provider, model, api_key):
@@ -250,7 +250,7 @@ def _ai_units(data, provider, model, api_key):
             )
         )
     if not units:
-        raise HTTPException(502, "AI 没有返回能关联到本计划资料的任务，请重试或使用本地排期")
+        raise HTTPException(502, "AI 没有返回能关联到本计划资料的任务，请重试或使用规则排期")
     summary = result.get("summary")
     return units, _short(summary, 360) if isinstance(summary, str) else "", len(refs)
 
@@ -391,7 +391,7 @@ def generate(data, *, mode="local", provider="", model="", api_key=""):
             units.extend(_local_units(file))
     if mode == "ai" and len(data["files"]) > len(covered):
         warnings.append(
-            f"{len(data['files']) - len(covered)} 份资料未被模型覆盖，已用本地规则补充。"
+            f"{len(data['files']) - len(covered)} 份资料未被模型覆盖，已按排期规则补充。"
         )
     missing = []
     for sub in data["subjects"]:

@@ -89,7 +89,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
         </div>
         {plan.summary && (
           <p className="strategy">
-            <strong>{plan.source === 'ai' ? 'AI 规划' : '本地规划'}</strong>
+            <strong>{plan.source === 'ai' ? 'AI 规划' : '规则排期'}</strong>
             {plan.summary}
           </p>
         )}
@@ -184,7 +184,7 @@ export function PlanDetail({ plan }: { plan: Plan }) {
             >
               {days < 0
                 ? '此计划已截止，可以调整日期后重新安排。'
-                : '可通过本地规则或 AI 生成每天的复习任务。'}
+                : '可按排期规则或使用 AI 生成每天的复习任务。'}
             </Empty>
           )}
           {grouped.length > limit && (
