@@ -42,7 +42,7 @@ def build():
             ".pdf",
         }:
             raise SystemExit(f"Unexpected example format: {src}")
-    public = [Path("dist") / name for name in ("index.html", "book.svg", "study-cat.png")]
+    public = [Path("dist") / name for name in ("index.html", "book.svg", "study-cat-v1.webp")]
     assets = sorted((ROOT / "dist/assets").glob("index-*"))
     if {p.suffix for p in assets} != {".css", ".js"}:
         raise SystemExit("Expected built CSS and JavaScript.")

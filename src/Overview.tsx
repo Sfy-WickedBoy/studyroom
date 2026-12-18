@@ -139,7 +139,7 @@ export function Overview() {
           )}
         </div>
         <div className="hero-art">
-          <img width="1872" height="816" src="/study-cat.png" alt="" fetchPriority="high" />
+          <img width="1922" height="818" src="/study-cat-v1.webp" alt="" fetchPriority="high" />
         </div>
       </section>
 

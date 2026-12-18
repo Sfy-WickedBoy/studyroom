@@ -53,6 +53,7 @@ export function PlanForm({ plan, inline = false }: { plan?: Plan; inline?: boole
   const [title, setTitle] = useState(plan?.title ?? '')
   const [subjects, setSubjects] = useState<string[]>(plan?.subjects.map((s) => s.name) ?? [])
   const [offset, setOffset] = useState(0)
+  const [combine, setCombine] = useState(false)
   const [value, setValue] = useState('')
   const [deadline, setDeadline] = useState(plan?.deadline ?? (inline ? '' : addDays(today, 14)))
   const [minutes, setMinutes] = useState(String(plan?.daily_minutes ?? 90))
@@ -94,12 +95,17 @@ export function PlanForm({ plan, inline = false }: { plan?: Plan; inline?: boole
         message('计划已删除，原有资料已保留并重新归类')
         return
       }
-      const data = await api<{ id: string; matched: number }>(
+      const data = await api<{ id: string; ids?: string[]; matched: number }>(
         plan ? '/plans/' + plan.id : '/plans',
         plan ? 'PUT' : 'POST',
-        { title: title.trim(), subjects: names, deadline, daily_minutes: Number(minutes), color },
+        { title: title.trim(), subjects: names, deadline, daily_minutes: Number(minutes), color, combine },
       )
       await refresh()
+      if (data.ids && data.ids.length > 1) {
+        go('plans')
+        message('已分别创建 ' + data.ids.length + ' 份复习计划')
+        return
+      }
       go('plan/' + data.id)
       message(
         (plan ? '已更新计划' : '已创建计划') + (data.matched ? `，重新归类了 ${data.matched} 份资料` : ''),
@@ -112,6 +118,8 @@ export function PlanForm({ plan, inline = false }: { plan?: Plan; inline?: boole
   }
 
   const inputId = inline ? 'first-course-input' : 'course-input'
+  const count = collect().length
+  const separate = !plan && count > 1 && !combine
   const toggle = (name: string) => {
     setError('')
     setSubjects(subjects.includes(name) ? subjects.filter((s) => s !== name) : [...subjects, name])
@@ -178,12 +186,32 @@ export function PlanForm({ plan, inline = false }: { plan?: Plan; inline?: boole
       </div>
 
       <small>按回车添加自定义科目，多个科目可以用逗号隔开。</small>
+      {!plan && count > 1 && (
+        <>
+          <label className="checkbox">
+            <input type="checkbox" checked={combine} onChange={(e) => setCombine(e.target.checked)} />
+            合并为一份计划
+          </label>
+          <Status>
+            {separate
+              ? '将创建 ' +
+                count +
+                ' 份独立计划，每科每天 ' +
+                (Number(minutes) || 0) +
+                ' 分钟，合计 ' +
+                Number(minutes) * count +
+                ' 分钟。创建后可分别修改截止日期。'
+              : '所有科目共用一份计划和每天的复习时间。'}
+          </Status>
+        </>
+      )}
     </div>
   )
   const titleInput = (
     <label className="field">
       <span>
-        计划名称 <small>选填，默认使用科目名</small>
+        {separate ? '名称前缀' : '计划名称'}{' '}
+        <small>{separate ? '选填，后面会加上科目名' : '选填，默认使用科目名'}</small>
       </span>
       <input
         maxLength={60}
@@ -221,7 +249,7 @@ export function PlanForm({ plan, inline = false }: { plan?: Plan; inline?: boole
         </div>
       )}
       <label className="field">
-        每天复习时长（分钟）
+        {separate ? '每科每天时长（分钟）' : '每天复习时长（分钟）'}
         <input
           type="number"
           required

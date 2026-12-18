@@ -40,6 +40,7 @@ def form(*subjects, title="期末冲刺", days=5, minutes=90):
     return {
         "title": title,
         "subjects": list(subjects),
+        "combine": True,
         "deadline": (today() + timedelta(days=days)).isoformat(),
         "daily_minutes": minutes,
     }

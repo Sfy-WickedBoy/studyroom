@@ -7,8 +7,10 @@ from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from .classify import reclassify
-from .db import rows, today, uid
+from .db import owned_plan, owned_subjects, rows, today, uid
 from .extract import Extraction, extension, extract
 
 COLORS = ("blue", "green", "orange", "violet", "pink", "cyan")
@@ -68,6 +70,49 @@ def insert_plan(db, user_id, title, deadline, daily_minutes, names, color, *, sa
         "INSERT INTO subjects VALUES (?,?,?)", [(uid(), plan_id, name) for name in names]
     )
     return plan_id
+
+
+def plan_color(first, offset):
+    return COLORS[(COLORS.index(first) + offset) % len(COLORS)]
+
+
+def split_plan(db, user_id, plan_id):
+    """Move subjects in place so file links, manual corrections and task IDs survive."""
+    plan = owned_plan(db, user_id, plan_id)
+    subjects = owned_subjects(db, user_id, plan_id)
+    if plan["sample"] or len(subjects) < 2:
+        raise HTTPException(409, "只能拆分包含多个科目的个人计划")
+    if db.execute(
+        """SELECT 1 FROM tasks t LEFT JOIN subjects s ON s.id=t.subject_id
+           WHERE t.plan_id=? AND (s.id IS NULL OR s.plan_id<>?) LIMIT 1""",
+        (plan_id, plan_id),
+    ).fetchone():
+        raise HTTPException(409, "计划含有已移除科目的历史任务，无法自动拆分，原计划已保留")
+    db.execute("DELETE FROM drafts WHERE plan_id=?", (plan_id,))
+    ids = []
+    for i, subject in enumerate(subjects):
+        pid = plan_id
+        if i:
+            pid = insert_plan(
+                db,
+                user_id,
+                subject["name"],
+                plan["deadline"],
+                plan["daily_minutes"],
+                [],
+                plan_color(plan["color"], i),
+            )
+            db.execute("UPDATE subjects SET plan_id=? WHERE id=?", (pid, subject["id"]))
+            db.execute(
+                "UPDATE tasks SET plan_id=? WHERE plan_id=? AND subject_id=?",
+                (pid, plan_id, subject["id"]),
+            )
+        db.execute(
+            """UPDATE plans SET title=?, summary='', source=?, changed=? WHERE id=?""",
+            (subject["name"], plan["source"], bool(plan["source"]), pid),
+        )
+        ids.append(pid)
+    return ids
 
 
 def remove_examples(db, user_id):

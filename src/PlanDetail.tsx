@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import {
   byDay,
+  api,
+  errorText,
   countdown,
   daysUntil,
   fullDate,
@@ -24,7 +26,31 @@ import { FileRows } from './Materials'
 import { CourseIcon, Empty, Status, TaskRow } from './ui'
 
 export function PlanDetail({ plan }: { plan: Plan }) {
-  const { materials, tasks, go, open, today } = useStudy()
+  const { materials, tasks, go, open, today, refresh, message } = useStudy()
+  const [splitting, setSplitting] = useState(false)
+  const split = async () => {
+    if (
+      !window.confirm(
+        '拆成 ' +
+          plan.subjects.length +
+          ' 份独立计划？每科保留原截止日期，每科每天 ' +
+          plan.daily_minutes +
+          ' 分钟。资料和打卡记录随科目保留，原计划的日程草稿会清除。',
+      )
+    )
+      return
+    setSplitting(true)
+    try {
+      await api('/plans/' + plan.id + '/split', 'POST')
+      await refresh()
+      go('plans')
+      message('已按科目拆分计划')
+    } catch (err) {
+      message(errorText(err), true)
+    } finally {
+      setSplitting(false)
+    }
+  }
   const files = materials.filter((f) => f.plan_id === plan.id)
   const all = tasks.filter((t) => t.plan_id === plan.id)
   const { count, done, percent } = progress(all)
@@ -66,6 +92,11 @@ export function PlanDetail({ plan }: { plan: Plan }) {
             </div>
           </div>
           <div className="actions">
+            {subjects.length > 1 && !plan.sample && (
+              <button className="button secondary" disabled={splitting} onClick={split}>
+                按科目拆分
+              </button>
+            )}
             <button className="button secondary" onClick={edit}>
               <Pencil />
               编辑计划

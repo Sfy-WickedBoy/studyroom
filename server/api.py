@@ -57,6 +57,10 @@ class Plan(BaseModel):
             raise HTTPException(422, "请选择计划颜色")
 
 
+class NewPlan(Plan):
+    combine: bool = False
+
+
 class Move(BaseModel):
     subject_id: str | None
     automatic: bool = False
@@ -140,6 +144,10 @@ def create_app(folder: Path | None = None):
         )
         if request.url.path.startswith("/api/") or request.url.path in ("/", "/index.html"):
             response.headers["Cache-Control"] = "no-store"
+        elif response.status_code == 200 and (
+            request.url.path.startswith("/assets/") or request.url.path == "/study-cat-v1.webp"
+        ):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -211,19 +219,35 @@ def create_app(folder: Path | None = None):
             return {"matched": library.remove_examples(db, user)}
 
     @app.post("/api/plans")
-    def create_plan(user: User, form: Plan):
+    def create_plan(user: User, form: NewPlan):
+        prefix = form.title.strip()
         form.validate_fields()
         with connect(app.state.db, write=True) as db:
-            pid = library.insert_plan(
-                db,
-                user,
-                form.title,
-                form.deadline.isoformat(),
-                form.daily_minutes,
-                form.subjects,
-                form.color,
-            )
-            return {"id": pid, "matched": reclassify(db, user)}
+            groups = [form.subjects] if form.combine else [[name] for name in form.subjects]
+            ids = []
+            for i, group in enumerate(groups):
+                title = form.title
+                if len(groups) > 1:
+                    title = f"{prefix} · {group[0]}" if prefix else group[0]
+                    if len(title) > 60:
+                        raise HTTPException(422, "计划名称加科目名不能超过 60 个字，请缩短名称")
+                ids.append(
+                    library.insert_plan(
+                        db,
+                        user,
+                        title,
+                        form.deadline.isoformat(),
+                        form.daily_minutes,
+                        group,
+                        library.plan_color(form.color, i),
+                    )
+                )
+            return {"id": ids[0], "ids": ids, "matched": reclassify(db, user)}
+
+    @app.post("/api/plans/{plan_id}/split")
+    def split(user: User, plan_id: str):
+        with connect(app.state.db, write=True) as db:
+            return {"ids": library.split_plan(db, user, plan_id)}
 
     @app.put("/api/plans/{plan_id}")
     def update_plan(user: User, plan_id: str, form: Plan):

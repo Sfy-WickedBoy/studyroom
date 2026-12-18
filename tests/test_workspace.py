@@ -12,6 +12,38 @@ from server.api import create_app
 from server.db import connect
 
 
+def test_separate_by_default(client):
+    data = form("大学英语", "高等数学", "数据结构", title="")
+    del data["combine"]
+    result = ok(client.post("/api/plans", json=data))
+    plans = state(client)["plans"]
+    assert len(result["ids"]) == len(plans) == 3
+    assert {p["title"] for p in plans} == set(data["subjects"])
+    assert all(p["daily_minutes"] == 90 and len(p["subjects"]) == 1 for p in plans)
+
+
+def test_split_preserves_materials_and_progress(client, app):
+    pid = plan(client, "大学英语", "高等数学", "数据结构")
+    upload(client, "数据结构.txt", "二叉树与链表")
+    ok(apply(client, pid, preview(client, pid)))
+    before = state(client)
+    tid = before["tasks"][0]["id"]
+    ok(client.patch("/api/tasks/" + tid, json={"done": True}))
+    route = "/api/plans/" + pid + "/split"
+    with TestClient(app, headers=HEADERS) as other:
+        state(other)
+        assert other.post(route).status_code == 404
+    assert len(ok(client.post(route))["ids"]) == 3
+    after = state(client)
+    owners = {p["subjects"][0]["id"]: p["id"] for p in after["plans"]}
+    assert len(owners) == 3
+    for key in ("tasks", "materials"):
+        assert {x["id"] for x in before[key]} == {x["id"] for x in after[key]}
+        assert all(x["plan_id"] == owners[x["subject_id"]] for x in after[key])
+    assert after["tasks"][0]["done"]
+    assert client.post(route).status_code == 409
+
+
 def test_examples_are_opt_in_and_guest_only(client):
     empty = state(client)
     assert not any(empty[k] for k in ("plans", "materials", "tasks"))
