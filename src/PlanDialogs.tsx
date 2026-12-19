@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowRight,
   Check,
   ChevronRight,
-  Clock3,
   ListChecks,
-  Pause,
-  Play,
-  RotateCcw,
+  MessagesSquare,
+  NotebookPen,
   Settings2,
   Sparkles,
 } from 'lucide-react'
@@ -24,10 +22,11 @@ import {
   type Plan,
   type Task,
 } from './data'
+import { FocusTimer } from './Focus'
 import { Modal, Spinner, Status, Tag, TypeIcon } from './ui'
 
 export function ScheduleDialog({ plan }: { plan: Plan }) {
-  const { close, refresh, go, message, ai, providers, materials, today, open } = useStudy()
+  const { close, refresh, go, message, ai, providers, materials, today, open, daily_limit } = useStudy()
   const [mode, setMode] = useState<'ai' | 'local'>(ai ? 'ai' : 'local')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -141,6 +140,14 @@ export function ScheduleDialog({ plan }: { plan: Plan }) {
                 ))}
               </div>
             </div>
+            {!!daily_limit && !plan.sample && (
+              <p className="helper">
+                全科每天共 {daily_limit} 分钟。扣除其他计划和已完成任务后，再分配本计划的时间。{' '}
+                <button className="link-button" disabled={busy} onClick={() => open({ kind: 'balance' })}>
+                  调整全科统筹
+                </button>
+              </p>
+            )}
             <div className="choices">
               <button
                 className={mode === 'local' ? 'chosen' : ''}
@@ -225,23 +232,10 @@ export function ScheduleDialog({ plan }: { plan: Plan }) {
 
 export function TaskDialog({ task }: { task: Task }) {
   const { open, close, plans, materials, toggle, tasks, today } = useStudy()
-  const [timer, setTimer] = useState(task.minutes * 60)
-  const [end, setEnd] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const material = materials.find((m) => m.id === task.material_id)
   const next = tasks.find((t) => t.id !== task.id && !t.done && t.day === today)
-  useEffect(() => {
-    if (!end) return
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000))
-      setTimer(remaining)
-      if (!remaining) setEnd(0)
-    }
-    tick()
-    const interval = window.setInterval(tick, 500)
-    return () => clearInterval(interval)
-  }, [end])
   const finish = async () => {
     setBusy(true)
     if (await toggle(task)) close()
@@ -267,46 +261,28 @@ export function TaskDialog({ task }: { task: Task }) {
             <ChevronRight size={17} />
           </button>
         )}
-        {!task.done && (
-          <div className="timer">
-            <div>
-              <span>
-                <Clock3 size={15} />
-                {timer ? '专注计时' : '本轮计时结束'}
-              </span>
-              <strong>
-                {String(Math.floor(timer / 60)).padStart(2, '0')}:{String(timer % 60).padStart(2, '0')}
-              </strong>
-            </div>
-            <button
-              className="icon-button"
-              aria-label="重置计时"
-              onClick={() => {
-                setTimer(task.minutes * 60)
-                setEnd(0)
-              }}
-            >
-              <RotateCcw size={18} />
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => setEnd(end ? 0 : Date.now() + timer * 1000)}
-              disabled={!timer}
-            >
-              {end ? (
-                <>
-                  <Pause />
-                  暂停
-                </>
-              ) : (
-                <>
-                  <Play />
-                  {timer === task.minutes * 60 ? '开始计时' : '继续'}
-                </>
-              )}
-            </button>
-          </div>
-        )}
+        <div className="study-task-tools">
+          <button
+            className="button secondary"
+            onClick={() =>
+              open({
+                kind: 'review',
+                seed: { subject_id: task.subject_id, material_id: task.material_id },
+              })
+            }
+          >
+            <NotebookPen />
+            记错题
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => open({ kind: 'tutor', id: task.material_id ?? undefined, planId: task.plan_id })}
+          >
+            <MessagesSquare />
+            资料助教
+          </button>
+        </div>
+        {!task.done && <FocusTimer task={task} />}
         {next && task.day === today && <p className="helper ellipsis">接下来 · {next.title}</p>}
         {error && <Status error>{error}</Status>}
       </div>

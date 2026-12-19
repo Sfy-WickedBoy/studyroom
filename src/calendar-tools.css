@@ -1,0 +1,122 @@
+.study-calendar-export {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 17px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+.study-calendar-export p.helper {
+  flex: 1 1 190px;
+  font-size: 12px;
+}
+.study-calendar-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 9px;
+}
+.study-calendar-task + .study-calendar-task {
+  border-top: 1px solid var(--line);
+}
+.study-calendar-task .task-row {
+  border-bottom: 0;
+  min-width: 0;
+}
+.study-calendar-task .link-button {
+  min-height: 42px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.study-calendar-change .modal-body {
+  overflow-wrap: anywhere;
+}
+.study-calendar-change .field input[type='date'],
+.study-calendar-change .field select {
+  min-width: 0;
+  max-width: 100%;
+}
+.study-calendar-load {
+  padding: 11px 14px;
+  border-radius: 11px;
+  background: #f3f6ff;
+  color: var(--text);
+  line-height: 1.75;
+}
+.study-calendar-load p + p {
+  margin-top: 3px;
+}
+.study-focus-space {
+  height: calc(76px + env(safe-area-inset-bottom));
+}
+.study-focus-bar {
+  position: fixed;
+  z-index: 7;
+  right: clamp(12px, 3vw, 38px);
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(350px, calc(100vw - var(--sidebar) - 24px));
+  padding: 11px 13px 11px 16px;
+  border-radius: 15px;
+  background: #273966;
+  color: white;
+  box-shadow: 0 6px 24px #14295730;
+}
+.study-focus-bar:hover {
+  background: #30467e;
+}
+.study-focus-bar > span {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.study-focus-bar .ellipsis {
+  color: #dae2ff;
+  font-size: 12px;
+}
+.study-focus-bar b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1280px) {
+  .layout:has(> .study-focus-space) ~ .toast {
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+}
+.study-task-tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.study-task-tools .button {
+  flex: 1;
+  padding: 0 9px;
+}
+.study-focus-controls .helper {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.study-focus-controls .timer {
+  flex-wrap: wrap;
+}
+.study-focus-controls .timer > div {
+  min-width: max-content;
+}
+@media (max-width: 380px) {
+  .study-focus-controls .timer {
+    gap: 4px;
+    padding: 10px;
+  }
+  .study-focus-controls .timer .button {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .study-focus-controls .timer strong {
+    font-size: 24px;
+  }
+}

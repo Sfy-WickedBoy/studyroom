@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import PurePath
 
-from .db import owned_subjects, rows, today
+from .db import owned_subjects, today
 from .subjects import COURSES
 
 
@@ -29,6 +29,7 @@ def _glossary():
 
 
 GLOSSARY = _glossary()
+SIMILARITY_CHARS = 20_000
 
 # Avoid treating a single word like "翻译" or "接口" as sufficient evidence.
 STRONG_CONCEPTS = set(
@@ -121,15 +122,12 @@ class Match:
     reason: str
 
 
-class Document:
+class _Example:
+    """Keep only the text sample used by similarity across a batch."""
+
     def __init__(self, name: str, body: str):
         self.name = name
-        self.language = CODE_EXTENSIONS.get(PurePath(name).suffix.lower())
-        self.title = compact(PurePath(name).stem)
-        self.text = compact(body)
-        self.title_words = set(re.findall(r"[a-z0-9+#]+", normalize(PurePath(name).stem)))
-        self.words = set(re.findall(r"[a-z0-9+#]+", normalize(body)))
-        self.content = body
+        self.sample = body[:SIMILARITY_CHARS]
         self._tokens = None
 
     @property
@@ -137,9 +135,7 @@ class Document:
         if self._tokens is None:
             tokens = Counter()
             # Multi-character runs avoid learning from punctuation and generic page numbers.
-            for chunk in re.findall(
-                r"[\u3400-\u9fff]{2,}|[a-z]{3,}", normalize(self.content[:20000])
-            ):
+            for chunk in re.findall(r"[\u3400-\u9fff]{2,}|[a-z]{3,}", normalize(self.sample)):
                 if chunk.isascii():
                     if chunk not in {"and", "with", "for", "are", "from", "that", "this", "the"}:
                         tokens[chunk] += 1
@@ -168,6 +164,7 @@ class Document:
                         }:
                             tokens[part] += 1
             self._tokens = {t: 1 + math.log(count) for t, count in tokens.most_common(800)}
+            self.sample = ""
         return self._tokens
 
     def similarity(self, other):
@@ -178,6 +175,17 @@ class Document:
         return sum(a[t] * b[t] for t in shared) / math.sqrt(
             sum(v * v for v in a.values()) * sum(v * v for v in b.values())
         )
+
+
+class Document(_Example):
+    def __init__(self, name: str, body: str):
+        super().__init__(name, body)
+        self.language = CODE_EXTENSIONS.get(PurePath(name).suffix.lower())
+        self.title = compact(PurePath(name).stem)
+        self.text = compact(body)
+        self.title_words = set(re.findall(r"[a-z0-9+#]+", normalize(PurePath(name).stem)))
+        self.words = set(re.findall(r"[a-z0-9+#]+", normalize(body)))
+        self.content = body
 
     def score(self, subject: dict):
         aliases, terms = course_aliases(subject["name"])
@@ -290,31 +298,38 @@ def reclassify(db, user_id: str) -> int:
         )
         return 0
     active_ids = {s["id"] for s in active}
-    files = rows(
-        db,
-        """SELECT id, name, body, manual, subject_id, reason FROM materials
-                         WHERE user_id=? AND sample=0 ORDER BY rowid""",
-        user_id,
+    # A full workspace can contain 500 bodies of 120,000 code points each.
+    # Stream them, retaining neither the full text nor its normalized copies.
+    files = db.execute(
+        """SELECT id, name, CASE WHEN manual=1 THEN substr(body,1,?) ELSE body END AS body,
+                  manual, subject_id, reason FROM workspace_materials
+           WHERE user_id=? AND sample=0 AND manual<>2 ORDER BY seq""",
+        (SIMILARITY_CHARS, user_id),
     )
     anchors, pending = [], []
-    for f in files:
+    for row in files:
+        f = dict(row)
         if f["subject_id"] and f["subject_id"] not in active_ids:
             continue
-        doc = Document(f["name"], f.pop("body"))
+        body = f.pop("body")
         if f["manual"]:
-            if f["subject_id"]:
-                anchors.append((f["subject_id"], doc))
+            if f["subject_id"] and body:
+                anchors.append((f["subject_id"], _Example(f["name"], body)))
             continue
-        match = decide(doc, active)
-        if match.subject and doc.content:
-            anchors.append((match.subject, doc))
-        pending.append((f, doc, match))
+        match = decide(Document(f["name"], body), active)
+        if match.subject and body:
+            anchors.append((match.subject, _Example(f["name"], body)))
+        pending.append((f, bool(body), match))
     changed = 0
-    for f, doc, match in pending:
+    for f, has_body, match in pending:
         # Only use independently labelled documents as examples. A weak prediction
         # cannot recursively turn into a new training example.
-        if not match.subject and doc.content and anchors:
-            match = decide(doc, active, anchors)
+        if not match.subject and has_body and anchors:
+            body = db.execute(
+                "SELECT body FROM workspace_materials WHERE id=? AND user_id=? AND sample=0",
+                (f["id"], user_id),
+            ).fetchone()[0]
+            match = decide(Document(f["name"], body), active, anchors)
         if f["subject_id"] != match.subject or f["reason"] != match.reason:
             db.execute(
                 "UPDATE materials SET subject_id=?, reason=? WHERE id=? AND user_id=?",

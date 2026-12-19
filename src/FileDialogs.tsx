@@ -1,17 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
+  BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   CloudUpload,
   Download,
   FileText,
   FolderInput,
+  MessageCircleQuestion,
+  NotebookPen,
   Plus,
+  Search,
   Trash2,
 } from 'lucide-react'
 import { api, errorText, owner, sizeText, subjectName, useStudy, type Material } from './data'
+import { ClassificationTarget, classifyBatch } from './Materials'
 import { Modal, Spinner, Status, Tag, TypeIcon } from './ui'
+import './material-sources.css'
 
 type UploadRow = { name: string; id?: string; duplicate?: boolean; error?: string }
 
@@ -263,26 +271,155 @@ export function UploadDialog({ files = [] }: { files?: File[] }) {
   )
 }
 
-type FileTextData = { body: string; chapters: string[]; concepts: string[] }
+type SourceLocation = { start: number; end: number; label: string; page: number | null }
+type FileTextData = { body: string; chapters: string[]; concepts: string[]; locations: SourceLocation[] }
+type PreviewProps = { file: Material; match?: string; offset?: number }
 
-function MaterialText({ data, match }: { data: FileTextData; match: string }) {
-  const [term, setTerm] = useState(match)
-  const mark = useRef<HTMLElement>(null)
+function findOccurrences(body: string, term: string) {
+  if (!term) return []
+  // Literal, case-insensitive matches at original UTF-16 indices, including overlaps.
+  const literal = term.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')
+  return Array.from(body.matchAll(new RegExp('(?=' + literal + ')', 'giu')), (m) => m.index)
+}
+
+function MaterialText({ data, file, match = '', offset }: PreviewProps & { data: FileTextData }) {
+  const { open } = useStudy()
   const { body, chapters, concepts } = data
-  const index = term ? body.toLowerCase().indexOf(term.toLowerCase()) : -1
+  const [locations, setLocations] = useState(data.locations ?? [])
+  const [locating, setLocating] = useState(false)
+  const [locationError, setLocationError] = useState('')
+  const canLocate =
+    body && !file.sample && !locations.length && ['pdf', 'pptx', 'pptm'].includes(file.format)
+  const locate = async () => {
+    setLocating(true)
+    setLocationError('')
+    try {
+      const result = await api<{ locations: SourceLocation[] }>(
+        '/materials/' + file.id + '/locations',
+        'POST',
+      )
+      setLocations(result.locations)
+    } catch (err) {
+      setLocationError(errorText(err))
+    } finally {
+      setLocating(false)
+    }
+  }
+  // The API counts Unicode code points. DOM ranges and String.slice count UTF-16 units.
+  const units = useMemo(() => {
+    const offsets = [0]
+    let position = 0
+    for (const char of body) {
+      position += char.length
+      offsets.push(position)
+    }
+    return offsets
+  }, [body])
+  const [term, setTerm] = useState(match)
+  const [cursor, setCursor] = useState(offset === undefined ? 0 : units[offset])
+  const [selection, setSelection] = useState<{ start: number; end: number }>()
+  const [visiblePage, setVisiblePage] = useState<number>()
+  const pane = useRef<HTMLPreElement>(null)
+  const mark = useRef<HTMLElement>(null)
+  const hits = useMemo(() => findOccurrences(body, term), [body, term])
+  const current = Math.max(0, hits.indexOf(cursor))
+  const index = hits[current] ?? -1
+  const from = selection?.start ?? index
+  const to = selection?.end ?? index + term.length
+  const point = from < 0 ? -1 : units.indexOf(from)
+  const source = locations.find((s) => s.start <= point && point < s.end)
+  const page = point < 0 ? (visiblePage ?? locations[0]?.page ?? undefined) : (source?.page ?? undefined)
+  const label =
+    source?.label ??
+    (point >= 0
+      ? '正文第 ' + (1 + (body.slice(0, from).match(/\n+/g)?.length ?? 0)) + ' 段'
+      : page
+        ? '第 ' + page + ' 页'
+        : '')
+  const quote = point < 0 ? undefined : body.slice(from, Math.min(to, units[point + 3000] ?? body.length))
+
+  const search = (value: string) => {
+    setSelection(undefined)
+    setTerm(value)
+    setCursor(0)
+  }
+  const step = (delta: number) => {
+    if (!hits.length) return
+    setSelection(undefined)
+    setCursor(hits[(current + delta + hits.length) % hits.length])
+  }
   useEffect(() => {
     const highlight = mark.current
-    if (highlight && highlight.parentElement) {
-      const pane = highlight.parentElement
-      pane.scrollTop = highlight.offsetTop - pane.clientHeight / 3
+    if (highlight && pane.current) {
+      pane.current.scrollTop = highlight.offsetTop - pane.current.clientHeight / 3
     }
-  }, [term, index])
+  }, [term, index, locations])
+  useEffect(() => {
+    const readSelection = () => {
+      const selected = window.getSelection()
+      if (!pane.current || !body || !selected?.rangeCount || selected.isCollapsed) return
+      const range = selected.getRangeAt(0)
+      if (!pane.current.contains(range.commonAncestorContainer)) return
+      const prefix = document.createRange()
+      prefix.selectNodeContents(pane.current)
+      prefix.setEnd(range.startContainer, range.startOffset)
+      const start = prefix.toString().length
+      const end = start + range.toString().length
+      if (start < end && units.includes(start) && units.includes(end)) setSelection({ start, end })
+    }
+    document.addEventListener('selectionchange', readSelection)
+    return () => document.removeEventListener('selectionchange', readSelection)
+  }, [body, units])
+
+  // Generated labels stay outside textContent, so selection offsets still address body.
+  const rendered = useMemo(() => {
+    const parts: ReactNode[] = []
+    let start = 0
+    const append = (end: number) => {
+      if (index >= start && index < end) {
+        parts.push(
+          body.slice(start, index),
+          <mark key="hit" ref={mark}>
+            {body.slice(index, index + term.length)}
+          </mark>,
+        )
+        start = index + term.length
+      }
+      parts.push(body.slice(start, end))
+      start = end
+    }
+    const marker = (at: number, label: string, page?: number | null) => {
+      if (index >= 0 && index < at && at < index + term.length) return
+      append(at)
+      parts.push(
+        <span
+          key={at}
+          className="material-break"
+          role="separator"
+          aria-label={label}
+          data-label={label}
+          data-page={page ?? undefined}
+        />,
+      )
+    }
+    for (const location of locations) marker(units[location.start], location.label, location.page)
+    // Unmapped slides and shared images follow the ordered presentation parts.
+    const last = locations.at(-1)
+    if (last && last.end < units.length - 1) {
+      const end = units[last.end]
+      const remaining = body.slice(end).search(/\S/)
+      if (remaining >= 0) marker(end + remaining, '未标明出处的段落')
+    }
+    append(body.length)
+    return parts
+  }, [body, index, locations, term, units])
+
   return (
-    <div className="preview">
+    <div className="preview material-preview">
       {concepts.length > 0 && (
         <div className="concepts" aria-label="正文知识点">
           {concepts.map((c) => (
-            <button key={c} aria-pressed={term === c} onClick={() => setTerm(c === term ? '' : c)}>
+            <button key={c} aria-pressed={term === c} onClick={() => search(c === term ? '' : c)}>
               {c}
             </button>
           ))}
@@ -294,7 +431,7 @@ function MaterialText({ data, match }: { data: FileTextData; match: string }) {
           <select
             aria-label="定位章节"
             value={chapters.includes(term) ? term : ''}
-            onChange={(e) => setTerm(e.target.value)}
+            onChange={(e) => search(e.target.value)}
           >
             <option value="">定位章节（{chapters.length}）</option>
             {chapters.map((c) => (
@@ -303,22 +440,130 @@ function MaterialText({ data, match }: { data: FileTextData; match: string }) {
           </select>
         )}
       </div>
-      <pre>
-        {index === -1 ? (
-          body || '没有可预览的正文，请下载原件查看。'
-        ) : (
-          <>
-            {body.slice(0, index)}
-            <mark ref={mark}>{body.slice(index, index + term.length)}</mark>
-            {body.slice(index + term.length)}
-          </>
-        )}
+      {body && (
+        <div className="material-find">
+          <div className="search-field">
+            <Search size={16} />
+            <input
+              type="search"
+              placeholder="在正文中搜索"
+              aria-label="在正文中搜索"
+              value={term}
+              maxLength={3000}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  step(e.shiftKey ? -1 : 1)
+                }
+              }}
+            />
+            <span aria-live="polite">
+              {term && (hits.length ? current + 1 + ' / ' + hits.length : '未找到')}
+            </span>
+          </div>
+          <button
+            className="icon-button"
+            aria-label="上一处"
+            title="上一处（Shift + Enter）"
+            disabled={hits.length < 2}
+            onClick={() => step(-1)}
+          >
+            <ChevronUp size={19} />
+          </button>
+          <button
+            className="icon-button"
+            aria-label="下一处"
+            title="下一处（Enter）"
+            disabled={hits.length < 2}
+            onClick={() => step(1)}
+          >
+            <ChevronDown size={19} />
+          </button>
+        </div>
+      )}
+      {(body || file.format === 'pdf') && (
+        <div className="material-location">
+          <span aria-live="polite">{label || (body ? '选中正文可一并摘录' : '')}</span>
+          {canLocate && (
+            <button
+              className="link-button"
+              onClick={locate}
+              disabled={locating}
+              title="重新读取原件，正文一致时补齐位置，不更改已有内容"
+            >
+              {locating ? '正在核对原件…' : file.format === 'pdf' ? '补齐页码' : '补齐幻灯片编号'}
+            </button>
+          )}
+          {file.format === 'pdf' && (
+            <button className="link-button" onClick={() => open({ kind: 'pdf', id: file.id, page })}>
+              <BookOpen size={15} />
+              看原件
+            </button>
+          )}
+        </div>
+      )}
+      {locationError && <Status error>{locationError}</Status>}
+      <pre
+        ref={pane}
+        aria-label="资料正文"
+        tabIndex={0}
+        onPointerDown={() => setSelection(undefined)}
+        onScroll={(e) => {
+          if (file.format !== 'pdf') return
+          const container = e.currentTarget
+          let visible: number | undefined
+          for (const marker of container.querySelectorAll<HTMLElement>('[data-page]')) {
+            if (marker.offsetTop > container.scrollTop + 24) break
+            visible = Number(marker.dataset.page)
+          }
+          setVisiblePage(visible)
+        }}
+      >
+        {body ? rendered : '没有可预览的正文，请查看原件。'}
       </pre>
+      <div className="material-study">
+        {body && (
+          <button
+            className="button secondary small"
+            onClick={() => open({ kind: 'tutor', id: file.id, query: quote })}
+          >
+            <MessageCircleQuestion />
+            问答与出题
+          </button>
+        )}
+        <button
+          className="button secondary small"
+          onClick={() =>
+            open({
+              kind: 'review',
+              seed: {
+                material_id: file.id,
+                subject_id: file.subject_id,
+                quote,
+                offset: quote ? point : undefined,
+              },
+            })
+          }
+        >
+          <NotebookPen />
+          记错题
+        </button>
+        {quote && (
+          <small>
+            {selection
+              ? quote.length < to - from
+                ? '摘录前 3000 字'
+                : '将摘录所选正文'
+              : '将摘录高亮文字'}
+          </small>
+        )}
+      </div>
     </div>
   )
 }
 
-export function FileDialog({ file, match = '' }: { file: Material; match?: string }) {
+export function FileDialog({ file, match, offset }: PreviewProps) {
   const { plans, open, close, refresh, message } = useStudy()
   const [data, setData] = useState<FileTextData>()
   const [error, setError] = useState('')
@@ -343,11 +588,8 @@ export function FileDialog({ file, match = '' }: { file: Material; match?: strin
     setBusy(true)
     try {
       if (action === 'delete') await api('/materials/' + file.id, 'DELETE')
-      else
-        await api('/materials/' + file.id, 'PATCH', {
-          subject_id: target === 'auto' ? null : target || null,
-          automatic: target === 'auto',
-        })
+      else if (target === 'auto') await classifyBatch([file.id], target)
+      else await api('/materials/' + file.id, 'PATCH', { subject_id: target || null })
       await refresh()
       close()
       message(action === 'delete' ? '资料已删除' : '已更新归类，并检查了相似资料')
@@ -384,25 +626,7 @@ export function FileDialog({ file, match = '' }: { file: Material; match?: strin
         </div>
         {action === 'move' && (
           <div className="stack small-stack">
-            <label className="field">
-              目标计划与科目
-              <select value={target} onChange={(e) => select(e.target.value)}>
-                <option value="">移至待归类</option>
-                {!!file.manual && <option value="auto">恢复自动归类</option>}
-                {plans
-                  .filter((p) => !p.sample)
-                  .map((p) => (
-                    <optgroup key={p.id} label={p.title}>
-                      {p.subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {p.title} / {s.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-              </select>
-            </label>
-            <p className="helper">手动调整后，系统将保留你的选择。需要时可以恢复自动归类。</p>
+            <ClassificationTarget file={file} target={target} onChange={select} busy={busy} />
             {!plans.some((p) => !p.sample) && (
               <button className="link-button" onClick={() => open({ kind: 'plan' })}>
                 <Plus size={16} />
@@ -412,11 +636,13 @@ export function FileDialog({ file, match = '' }: { file: Material; match?: strin
           </div>
         )}
         {action === 'delete' ? (
-          <Status error>确定删除这份资料及其原件吗？此操作无法撤销，关联任务会保留。</Status>
+          <Status error>
+            确定删除这份资料及其原件吗？删除后无法恢复。任务和个人错题仍保留，原文摘录将一并移除。
+          </Status>
         ) : !data ? (
           !error && <Spinner />
         ) : (
-          <MaterialText data={data} match={match} />
+          <MaterialText file={file} data={data} match={match} offset={offset} />
         )}
         {error && <Status error>{error}</Status>}
       </div>

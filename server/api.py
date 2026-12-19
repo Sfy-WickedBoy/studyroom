@@ -9,7 +9,6 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -18,12 +17,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import accounts, library, planner
+from . import accounts, balance, calendar_tools, library, planner, reviews, sources, tutor
 from .accounts import current_user
 from .classify import compact, reclassify
 from .db import ROOT, connect, initialize, owned_plan, owned_subjects, today, uid, workspace
+from .downloads import original_response
 from .extract import MAX_FILE, MIB, ReadError, extension, extract, filename, unpack
 from .outline import concepts, sections
+from .search import search_materials
 
 User = Annotated[str, Depends(current_user)]
 
@@ -90,6 +91,11 @@ def create_app(folder: Path | None = None):
     hosted = os.getenv("STUDYROOM_HOSTED") == "1"
     app.state.hosted = hosted
     app.state.db = initialize(folder)
+    app.include_router(balance.router)
+    app.include_router(calendar_tools.router)
+    app.include_router(reviews.router)
+    app.include_router(sources.router)
+    app.include_router(tutor.router)
     with connect(app.state.db, write=True) as db:
         library.detach_legacy_uploads(db)
     upload_slot = asyncio.Semaphore(1)
@@ -125,7 +131,14 @@ def create_app(folder: Path | None = None):
                 or request.headers.get("transfer-encoding")
             ):
                 return JSONResponse({"detail": "请求过大，单个文件上限为 50 MB"}, status_code=413)
-        if hosted and request.method == "POST" and request.url.path == "/api/materials":
+        if (
+            hosted
+            and request.method == "POST"
+            and (
+                request.url.path == "/api/materials"
+                or re.fullmatch(r"/api/materials/[^/]+/locations", request.url.path)
+            )
+        ):
             # Bound memory before multipart parsing and OCR on a small, single-worker server.
             if upload_slot.locked():
                 return JSONResponse({"detail": "还有资料正在解析，请稍后重试"}, status_code=429)
@@ -168,6 +181,7 @@ def create_app(folder: Path | None = None):
         with connect(app.state.db, write=True) as db:
             user_id = accounts.bootstrap(db, request, response)
             result = workspace(db, user_id)
+            result.update(reviews.overview(db, user_id))
         result["hosted"] = hosted
         if hosted:
             result["quota_mib"] = guest_mib if result["user"]["guest"] else member_mib
@@ -354,44 +368,23 @@ def create_app(folder: Path | None = None):
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "找不到这份资料")
+            locations = sources.locations(db, file_id)
         body = row["body"]
         return {
             "body": body,
+            "locations": locations,
             "chapters": [s.title for s in sections(body)],
             "concepts": concepts(body, row["name"] or ""),
         }
 
     @app.post("/api/search")
     def search(user: User, form: TextQuery):
-        key = form.query.strip()
-        if not key:
-            return {}
         with connect(app.state.db) as db:
-            rows = db.execute(
-                """SELECT id,substr(body,max(1,instr(lower(body),lower(?))-26),110) AS excerpt
-                   FROM workspace_materials WHERE user_id=? AND instr(lower(body),lower(?))>0
-                   ORDER BY seq DESC""",
-                (key, user, key),
-            )
-            return {r["id"]: " ".join(r["excerpt"].split()) for r in rows}
+            return search_materials(db, user, form.query)
 
     @app.get("/api/materials/{file_id}/download")
-    def download(user: User, file_id: str):
-        with connect(app.state.db) as db:
-            row = db.execute(
-                """SELECT m.name,o.content FROM workspace_materials m JOIN originals o ON o.material_id=m.id
-                   WHERE m.id=? AND m.user_id=?""",
-                (file_id, user),
-            ).fetchone()
-        if not row:
-            raise HTTPException(404, "找不到这份资料")
-        return Response(
-            row["content"],
-            media_type="application/octet-stream",
-            headers={
-                "Content-Disposition": "attachment; filename*=UTF-8''" + quote(row["name"], safe="")
-            },
-        )
+    def download(request: Request, user: User, file_id: str):
+        return original_response(app.state.db, user, file_id, request.headers.get("range"))
 
     @app.patch("/api/materials/{file_id}")
     def move(user: User, file_id: str, form: Move):

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import HTTPException
 
-from .db import owned_plan, owned_subjects, rows, today, uid
+from .db import daily_limit, owned_plan, owned_subjects, rows, today, uid
 from .outline import Passage, concepts, sections
 
 PROVIDERS = {
@@ -62,13 +62,28 @@ def snapshot(db, user_id, plan_id):
                FROM workspace_tasks WHERE plan_id=? ORDER BY seq""",
         plan_id,
     )
-    return {
+    data = {
         "plan": plan,
         "subjects": subjects,
         "files": files,
         "today": today().isoformat(),
         "tasks": tasks,
     }
+    limit = daily_limit(db, user_id)
+    if limit is not None and not plan["sample"]:
+        # Keep these reservations in the fingerprint as well. A different plan
+        # may take the last slot between preview and confirmation.
+        data["daily_limit"] = limit
+        data["reserved"] = dict(
+            db.execute(
+                """SELECT t.day, sum(t.minutes) FROM workspace_tasks t
+                   JOIN workspace_plans p ON p.id=t.plan_id
+                   WHERE t.user_id=? AND t.plan_id<>? AND p.sample=0 AND t.day BETWEEN ? AND ?
+                   GROUP BY t.day""",
+                (user_id, plan_id, data["today"], plan["deadline"]),
+            )
+        )
+    return data
 
 
 def fingerprint(data):
@@ -175,16 +190,19 @@ topic 使用简短中文，goal 和 exercise 各不超过 100 字，weight 为 1
 按建议学习顺序排列 units，最多 80 项。不要输出 Markdown。"""
 
 
-def query_model(provider, model, api_key, prompt):
+def chat_json(provider, model, api_key, prompt, *, system: str) -> dict:
+    """Call one configured provider. Only the caller defines the response schema."""
     service = providers().get(provider)
     if not service or not model or not api_key:
         raise HTTPException(422, "请先配置 AI 服务、模型和 API Key")
+    if not re.fullmatch(r"[A-Za-z0-9_/.:+-]{1,120}", model):
+        raise HTTPException(422, "模型名称格式不正确")
     if not re.fullmatch(r"[!-~]{1,1024}", api_key):
         raise HTTPException(422, "API Key 格式不符合要求")
     body = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
         ],
         "stream": False,
@@ -209,18 +227,27 @@ def query_model(provider, model, api_key, prompt):
             raise HTTPException(
                 502, f"AI 服务返回 {response.status_code}，请核对模型名称或稍后重试"
             )
+        if len(response.content) > 2 * 1024 * 1024:
+            raise HTTPException(502, "模型返回内容过长，请缩小范围后重试")
         result = response.json()["choices"][0]["message"]["content"]
         result = result.strip()
         if result.startswith("\x60\x60\x60"):
             result = re.sub(r"^\x60{3}(?:json)?|\x60{3}$", "", result, flags=re.I).strip()
         payload = json.loads(result)
-        if not isinstance(payload, dict) or not isinstance(payload.get("units"), list):
+        if not isinstance(payload, dict):
             raise ValueError
         return payload
     except httpx.HTTPError as exc:
-        raise HTTPException(502, "无法连接到 AI 服务，请检查网络或切换至规则排期") from exc
-    except (KeyError, ValueError, IndexError, TypeError, AttributeError) as exc:
-        raise HTTPException(502, "AI 返回的日程格式无法识别，请重试或切换至规则排期") from exc
+        raise HTTPException(502, "无法连接到 AI 服务，请检查网络或使用本地模式") from exc
+    except (KeyError, ValueError, IndexError, TypeError, AttributeError, RecursionError) as exc:
+        raise HTTPException(502, "无法读取 AI 的回复，请重试或使用本地模式") from exc
+
+
+def query_model(provider, model, api_key, prompt):
+    payload = chat_json(provider, model, api_key, prompt, system=SYSTEM)
+    if not isinstance(payload.get("units"), list):
+        raise HTTPException(502, "AI 返回的日程格式无法识别，请重试或切换至规则排期")
+    return payload
 
 
 def _ai_units(data, provider, model, api_key):
@@ -276,10 +303,15 @@ def _available_minutes(data):
     available = []
     for offset in range(days):
         day = (start + timedelta(days=offset)).isoformat()
-        minutes = plan["daily_minutes"] - spent.get(day, 0)
+        cap = plan["daily_minutes"]
+        if "daily_limit" in data:
+            cap = min(cap, data["daily_limit"] - data["reserved"].get(day, 0))
+        minutes = cap - spent.get(day, 0)
         if minutes >= 10:
             available.append((day, minutes))
     if not available:
+        if "daily_limit" in data:
+            raise HTTPException(422, "每日总时长内已没有空位，请在「全科统筹」中重新分配时间")
         raise HTTPException(422, "截止日前已没有可安排的时间，请修改计划后重试")
     return available
 
@@ -381,6 +413,10 @@ def generate(data, *, mode="local", provider="", model="", api_key=""):
         raise HTTPException(422, "计划已截止，请先调整截止日期")
     available = _available_minutes(data)
     warnings = []
+    if "daily_limit" in data:
+        warnings.append(
+            f"按全科每天 {data['daily_limit']} 分钟的上限排期，已为其他计划和已完成任务预留时间。"
+        )
     units, used = [], 0
     summary = "先梳理知识点，再做专项练习和闭卷自测，最后留出时间回顾错题。"
     if mode == "ai":

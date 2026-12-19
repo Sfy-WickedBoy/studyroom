@@ -18,6 +18,8 @@ dependencies = [
   "tzdata>=2025.1",
   "olefile>=0.47",
   "pillow-heif>=1.9.0",
+  "fsrs>=6.3.4,<7",
+  "icalendar>=7.3.3,<8",
 ]
 
 [dependency-groups]

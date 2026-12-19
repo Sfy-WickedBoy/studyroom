@@ -172,7 +172,7 @@ export function AIDialog() {
     close()
   }
   return (
-    <Modal title="AI 设置" subtitle="为计划生成基于资料正文的个性化复习日程。">
+    <Modal title="AI 设置" subtitle="为复习排期、资料讲解和出题选择模型。">
       <form onSubmit={save}>
         <div className="modal-body">
           <label className="field">
@@ -235,11 +235,11 @@ export function AIDialog() {
               <KeyRound size={16} />
               仅本次打开页面时有效
             </span>
-            刷新页面或退出登录会清除密钥。确认生成 AI 日程时，{hosted ? '本站服务器' : '本机服务'}
-            会使用密钥请求所选模型，可能产生费用。密钥不会写入数据库。
+            刷新页面或退出登录会清除密钥。仅在你确认发送 AI 排期、问答或出题请求时，
+            {hosted ? '本站服务器' : '本机服务'}会使用密钥请求所选模型，可能产生费用。密钥不会写入数据库。
           </Status>
           <p className="helper">
-            设置后，进入复习计划，点击“生成日程”或“重新规划”，选择“AI 规划”。不配置密钥也可以使用规则排期。
+            在计划里选择“AI 规划”，或在“资料助教”里选择 AI 模式。规则排期、原文检索和本地练习不需要密钥。
           </p>
           {error && <Status error>{error}</Status>}
         </div>

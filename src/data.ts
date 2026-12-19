@@ -59,6 +59,9 @@ export type Workspace = {
   tasks: Task[]
   materials: Material[]
   providers: Provider[]
+  daily_limit: number | null
+  review_summary: { total: number; due: number }
+  review_due_in_ms: number | null
 }
 export type Draft = {
   id: string
@@ -69,11 +72,26 @@ export type Draft = {
   used: number
 }
 
+export type ReviewSeed = {
+  question?: string
+  answer?: string
+  reason?: string
+  material_id?: string | null
+  subject_id?: string | null
+  quote?: string
+  /** Start of the exact quote in extracted text, counted in Unicode code points. */
+  offset?: number
+}
+
 export type ModalState =
   | { kind: 'plan'; id?: string }
   | { kind: 'upload'; files?: File[] }
   | { kind: 'schedule' | 'task'; id: string }
-  | { kind: 'file'; id: string; match?: string }
+  | { kind: 'file'; id: string; match?: string; offset?: number }
+  | { kind: 'pdf'; id: string; page?: number }
+  | { kind: 'review'; seed?: ReviewSeed }
+  | { kind: 'balance' }
+  | { kind: 'tutor'; id?: string; planId?: string; query?: string }
   | { kind: 'account' | 'ai' | 'search' | 'notifications' | 'removeExamples' }
   | { kind: 'auth'; login?: boolean }
 

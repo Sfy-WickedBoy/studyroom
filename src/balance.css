@@ -1,0 +1,169 @@
+.balance-dialog {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.balance-dialog small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.balance-dialog .balance-limit {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.7fr) 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.balance-dialog .balance-limit > div > span,
+.balance-dialog .balance-heading,
+.balance-dialog .balance-day summary > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.balance-dialog .balance-limit input {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.balance-dialog .balance-heading {
+  margin-bottom: 9px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.balance-dialog .balance-heading small {
+  font-weight: 400;
+}
+.balance-dialog .link-button {
+  font-size: 13px;
+}
+.balance-dialog .balance-list {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.balance-dialog .balance-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+}
+.balance-dialog .balance-row + .balance-row {
+  border-top: 1px solid var(--line);
+}
+.balance-dialog label.balance-row {
+  cursor: pointer;
+}
+.balance-dialog .balance-row input {
+  flex-shrink: 0;
+  accent-color: var(--tone, var(--primary));
+}
+.balance-dialog .balance-row input:focus-visible,
+.balance-dialog summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.balance-dialog .balance-row strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.balance-dialog .balance-figure {
+  margin-left: auto;
+  flex: none;
+  max-width: 46%;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.balance-dialog .balance-summary {
+  padding: 13px 15px;
+  background: #f4f6fd;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.balance-dialog .balance-summary h3 {
+  font-size: 14px;
+  color: var(--strong);
+  margin-bottom: 5px;
+}
+.balance-dialog .balance-gap,
+.balance-dialog .balance-omitted summary {
+  color: #a65308;
+}
+.balance-dialog .balance-omitted {
+  background: #fff7eb;
+  border-radius: 12px;
+  padding: 12px 15px;
+  font-size: 13px;
+}
+.balance-dialog .balance-omitted p {
+  margin-top: 8px;
+}
+.balance-dialog summary {
+  cursor: pointer;
+}
+.balance-dialog .balance-day {
+  margin-bottom: 10px;
+}
+.balance-dialog .balance-day summary {
+  list-style: none;
+  padding: 12px;
+  background: #f6f8fd;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.balance-dialog .balance-day summary::-webkit-details-marker {
+  display: none;
+}
+.balance-dialog .balance-day summary > span > b + b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.balance-dialog .balance-day progress {
+  display: block;
+  appearance: none;
+  border: none;
+  background: #e1e6f5;
+  width: 100%;
+  height: 5px;
+  margin: 7px 0;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.balance-dialog .balance-day progress::-webkit-progress-bar {
+  background: #e1e6f5;
+}
+.balance-dialog .balance-day progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.balance-dialog .balance-day progress::-moz-progress-bar {
+  background: var(--primary);
+}
+.balance-dialog .balance-day[open] summary svg {
+  transform: rotate(180deg);
+}
+.balance-dialog .balance-day .helper {
+  padding: 8px 12px;
+}
+@media (max-width: 480px) {
+  .balance-dialog .balance-limit {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .balance-dialog .balance-row {
+    padding: 10px 9px;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .balance-dialog .balance-row > div:first-of-type {
+    min-width: 0;
+  }
+  .balance-dialog .balance-figure {
+    font-size: 12px;
+  }
+  .balance-dialog .balance-day summary {
+    font-size: 12px;
+    padding: 9px;
+  }
+}

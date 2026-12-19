@@ -10,6 +10,8 @@ import {
   FolderClosed,
   LayoutDashboard,
   Menu,
+  MessagesSquare,
+  NotebookPen,
   NotebookTabs,
   Plus,
   RotateCcw,
@@ -33,9 +35,11 @@ import {
   type Workspace,
 } from './data'
 import { Calendar } from './Calendar'
+import { FocusBar } from './Focus'
 import { Materials } from './Materials'
 import { Overview, Plans } from './Overview'
 import { PlanDetail } from './PlanDetail'
+import { Reviews } from './Reviews'
 import { Dialogs } from './dialogs'
 import { Spinner } from './ui'
 
@@ -44,13 +48,14 @@ const nav = [
   { id: 'plans', name: '复习计划', icon: NotebookTabs },
   { id: 'materials', name: '资料库', icon: FolderClosed },
   { id: 'calendar', name: '复习日历', icon: CalendarDays },
+  { id: 'reviews', name: '错题本', icon: NotebookPen },
 ]
 function getPage() {
   return location.hash.slice(1) || 'overview'
 }
 
 function Sidebar({ hide }: { hide: () => void }) {
-  const { page, user, plans, materials, open, go, ai } = useStudy()
+  const { page, user, plans, materials, open, go, ai, review_summary } = useStudy()
   const section = page.startsWith('plan/') ? 'plans' : page.split('/')[0]
   const count = materials.filter((f) => !f.plan_id).length
   const samples = plans.some((p) => p.sample) || materials.some((f) => f.sample)
@@ -80,8 +85,17 @@ function Sidebar({ hide }: { hide: () => void }) {
                 {count}
               </span>
             )}
+            {id === 'reviews' && review_summary.due > 0 && (
+              <span className="total" title="到期错题">
+                {review_summary.due}
+              </span>
+            )}
           </button>
         ))}
+        <button className="nav-link" onClick={() => open({ kind: 'tutor' })}>
+          <MessagesSquare size={20} />
+          资料助教
+        </button>
       </nav>
       <div className="shortcut-head">
         我的计划
@@ -133,11 +147,12 @@ function Sidebar({ hide }: { hide: () => void }) {
   )
 }
 function Shell({ menu, setMenu }: { menu: boolean; setMenu: (open: boolean) => void }) {
-  const { page, plans, today, tasks, materials, open } = useStudy()
+  const { page, plans, today, tasks, materials, open, review_summary } = useStudy()
   const plan = page.startsWith('plan/') ? plans.find((p) => p.id === page.slice(5)) : null
   const section = plan ? 'plan' : page.split('/')[0]
   const title = plan ? '计划详情' : nav.find((n) => n.id === section)?.name || '复习总览'
   const notify =
+    review_summary.due > 0 ||
     plans.some((p) => daysUntil(p.deadline, today) <= 7 && p.deadline >= today) ||
     materials.some((f) => !f.plan_id) ||
     tasks.some((t) => !t.done && t.day < today)
@@ -194,11 +209,14 @@ function Shell({ menu, setMenu }: { menu: boolean; setMenu: (open: boolean) => v
             <Materials />
           ) : section === 'calendar' ? (
             <Calendar />
+          ) : section === 'reviews' ? (
+            <Reviews />
           ) : (
             <Overview />
           )}
         </div>
       </main>
+      <FocusBar />
     </div>
   )
 }
@@ -312,6 +330,23 @@ export function App() {
     const t = window.setTimeout(() => setToast(undefined), 3400)
     return () => clearTimeout(t)
   }, [toast])
+  useEffect(() => {
+    // One timer for the sidebar, the dashboard, the bell and the review list.
+    // The existing date check below reloads longer intervals each day.
+    const delay = data?.review_due_in_ms
+    if (delay == null || delay > 86400000) return
+    let active = true
+    const update = () => {
+      void refresh().catch(() => {
+        if (active) timer = window.setTimeout(update, 60000)
+      })
+    }
+    let timer = window.setTimeout(update, delay + 100)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [data, refresh])
   useEffect(() => {
     if (!data) return
     const checkDate = () => {

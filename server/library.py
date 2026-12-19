@@ -56,7 +56,17 @@ def insert_file(db, user_id, item: File, *, sample=False, subject_id=None, minut
         ),
     )
     db.execute("INSERT INTO originals VALUES (?,?)", (file_id, item.data))
+    insert_locations(db, file_id, item.text)
     return {"id": file_id, "name": item.name, "duplicate": False}
+
+
+def insert_locations(db, file_id, text: Extraction):
+    if text.locations:
+        db.executemany(
+            """INSERT INTO material_locations(material_id, start, end, label, page)
+               VALUES (?,?,?,?,?)""",
+            ((file_id, *span) for span in text.locations),
+        )
 
 
 def insert_plan(db, user_id, title, deadline, daily_minutes, names, color, *, sample=False):

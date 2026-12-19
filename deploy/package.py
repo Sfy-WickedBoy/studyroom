@@ -10,6 +10,32 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Bundle all runtime modules even for a local build before the first commit.
+# A wildcard over untracked server files could also collect private scripts.
+MODULES = [
+    "__init__",
+    "accounts",
+    "api",
+    "balance",
+    "calendar_tools",
+    "classify",
+    "db",
+    "downloads",
+    "extract",
+    "launch",
+    "legacy",
+    "library",
+    "main",
+    "outline",
+    "planner",
+    "reviews",
+    "search",
+    "sources",
+    "subjects",
+    "tutor",
+]
+SCHEMAS = ("schema.sql", "balance.sql", "sources.sql", "reviews.sql")
+
 
 def include(archive, name, data):
     item = tarfile.TarInfo(name)
@@ -27,25 +53,30 @@ def build():
         ["uv", "export", "--frozen", "--no-dev", "--no-emit-project", "--no-header"],
         cwd=ROOT,
     ).replace(b"\r\n", b"\n")
+    sources = [Path("server") / (name + ".py") for name in MODULES]
+    sources.extend(Path("server") / name for name in SCHEMAS)
     tracked = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "server/*.py", "server/schema.sql", "server/examples/*"],
-        cwd=ROOT,
+        ["git", "ls-files", "-z", "--", "server/examples/*"], cwd=ROOT
     )
-    sources = [Path(p.decode("utf-8")) for p in tracked.split(b"\0") if p]
-    if Path("server/main.py") not in sources:
-        raise SystemExit("The project must be built inside its Git checkout.")
-    for src in sources:
-        if src.parent == Path("server/examples") and src.suffix not in {
+    examples = [Path(p.decode("utf-8")) for p in tracked.split(b"\0") if p]
+    if not examples:
+        raise SystemExit("Missing versioned example files.")
+    for src in examples:
+        if src.parent != Path("server/examples") or src.suffix not in {
             ".docx",
             ".pptx",
             ".xlsx",
             ".pdf",
         }:
-            raise SystemExit(f"Unexpected example format: {src}")
+            raise SystemExit(f"Unexpected example file: {src}")
+    sources.extend(examples)
     public = [Path("dist") / name for name in ("index.html", "book.svg", "study-cat-v1.webp")]
-    assets = sorted((ROOT / "dist/assets").glob("index-*"))
-    if {p.suffix for p in assets} != {".css", ".js"}:
-        raise SystemExit("Expected built CSS and JavaScript.")
+    assets = sorted((ROOT / "dist/assets").glob("*"))
+    if {p.suffix for p in assets} != {".css", ".js", ".mjs"}:
+        raise SystemExit("Expected built CSS, JavaScript and the PDF worker.")
+    assets.extend(p for p in sorted((ROOT / "dist/pdfjs").rglob("*")) if p.is_file())
+    if not any(p.suffix == ".bcmap" for p in assets):
+        raise SystemExit("Missing local PDF character maps.")
     release = ROOT / "tmp/release"
     release.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=release) as temp:

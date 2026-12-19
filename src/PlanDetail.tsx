@@ -5,6 +5,7 @@ import {
   Clock3,
   CloudUpload,
   FolderOpen,
+  MessagesSquare,
   NotebookPen,
   Pencil,
   Sparkles,
@@ -68,10 +69,16 @@ export function PlanDetail({ plan }: { plan: Plan }) {
   const visible = files.filter((f) => !subject || f.subject_id === subject)
   return (
     <div className="stack">
-      <button className="text-button back" onClick={() => go('plans')}>
-        <ArrowLeft size={17} />
-        全部计划
-      </button>
+      <div className="section-title plan-context">
+        <button className="text-button back" onClick={() => go('plans')}>
+          <ArrowLeft size={17} />
+          全部计划
+        </button>
+        <button className="link-button" onClick={() => open({ kind: 'tutor', planId: plan.id })}>
+          <MessagesSquare size={17} />
+          资料助教
+        </button>
+      </div>
       <section className={`card plan-banner tone-${plan.color}`}>
         <div className="plan-top">
           <CourseIcon plan={plan} />

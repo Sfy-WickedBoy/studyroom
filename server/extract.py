@@ -4,6 +4,7 @@ import contextlib
 import io
 import math
 import os
+import posixpath
 import re
 import threading
 import zipfile
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
+from typing import NamedTuple
 
 from defusedxml import ElementTree
 from PIL import Image, ImageOps
@@ -73,11 +75,19 @@ _pdf_lock = threading.Lock()  # PDFium must not be called concurrently.
 _ocr_lock = threading.Lock()
 
 
+class Location(NamedTuple):
+    start: int
+    end: int
+    label: str
+    page: int | None
+
+
 @dataclass(frozen=True)
 class Extraction:
     body: str
     status: str
     note: str
+    locations: tuple[Location, ...] = ()
 
 
 class ReadError(ValueError):
@@ -105,6 +115,30 @@ def _decode(data: bytes):
         except UnicodeDecodeError:
             pass
     return data.decode("utf-8", errors="replace")
+
+
+def _clean(text: str) -> str:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[\x00-\x08\x0b-\x1f]+", " ", text).strip()
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
+def _located_text(blocks, separator: str):
+    """Normalize each block before counting code points. Separators have no source."""
+    parts, spans = [], []
+    size = 0
+    for text, label, page in blocks:
+        text = _clean(text)
+        if not text:
+            continue
+        start = size + (len(separator) if parts else 0)
+        size = start + len(text)
+        parts.append(text)
+        if label and start < MAX_BODY:
+            spans.append(Location(start, min(size, MAX_BODY), label, page))
+        if size >= MAX_BODY:
+            break
+    return separator.join(parts), tuple(spans)
 
 
 @lru_cache(maxsize=1)
@@ -149,12 +183,25 @@ def _ocr(image: Image.Image) -> str:
         return "\n".join(_read_page(image, _ocr_engine(hosted), 600_000 if hosted else side**2))
 
 
+def _ocr_pdf_page(page):
+    longest = max(page.get_size())
+    if longest <= 0:
+        return ""
+    bitmap = page.render(scale=min(3, 1650 / longest))
+    try:
+        return _clean(_ocr(bitmap.to_pil()))
+    finally:
+        bitmap.close()
+
+
 def _pdf(data: bytes):
     import pypdfium2 as pdfium
 
     parts = []
     scanned = 0
     skipped = 0
+    failed = 0
+    used = 0
     size = 0
     with _pdf_lock:
         doc = pdfium.PdfDocument(data)
@@ -165,24 +212,24 @@ def _pdf(data: bytes):
                 try:
                     textpage = page.get_textpage()
                     try:
-                        content = textpage.get_text_bounded().strip()
+                        content = _clean(textpage.get_text_bounded())
                     finally:
                         textpage.close()
                     if len(content) < 12:
-                        if scanned < MAX_OCR_PAGES:
-                            longest = max(page.get_size())
-                            if longest > 0:
-                                bitmap = page.render(scale=min(3, 1650 / longest))
-                                try:
-                                    recognized = _ocr(bitmap.to_pil())
-                                    if len(recognized) > len(content):
-                                        content = recognized
-                                finally:
-                                    bitmap.close()
-                                scanned += 1
-                        else:
+                        if scanned >= MAX_OCR_PAGES:
                             skipped += 1
-                    parts.append(content)
+                        else:
+                            scanned += 1
+                            try:
+                                recognized = _ocr_pdf_page(page)
+                            except (ImportError, RuntimeError, OSError, ValueError):
+                                # Keep the text layer and the surrounding pages on OCR failure.
+                                failed += 1
+                            else:
+                                if len(recognized) > len(content):
+                                    content = recognized
+                                    used += 1
+                    parts.append((content, f"第 {index + 1} 页", index + 1))
                     size += len(content)
                 finally:
                     page.close()
@@ -191,11 +238,14 @@ def _pdf(data: bytes):
         finally:
             doc.close()
     note = f"PDF 共 {page_count} 页，已分析前 {len(parts)} 页"
-    if scanned:
-        note += f"，其中 {scanned} 页使用 OCR"
+    if used:
+        note += f"，其中 {used} 页使用 OCR"
+    if failed:
+        note += f"，{failed} 页 OCR 失败"
     if skipped:
         note += f"，已跳过 {skipped} 页低文字量页面"
-    return "\n\n".join(parts), note
+    body, spans = _located_text(parts, "\n\n")
+    return body, note, spans
 
 
 class HtmlText(HTMLParser):
@@ -265,21 +315,81 @@ def _tag(node):
     return node.tag.split("}")[-1]
 
 
+def _presentation_sources(archive, names) -> dict[str, int]:
+    """Map parts to their actual slide order, never to the number in slideN.xml."""
+    if "ppt/presentation.xml" not in names:
+        return {}
+    members = set(names)
+    if len(members) != len(names):
+        return {}
+
+    def metadata(path):
+        if path in members and archive.getinfo(path).file_size <= 2 * MIB:
+            with contextlib.suppress(ElementTree.ParseError, ValueError):
+                return ElementTree.fromstring(archive.read(path))
+        return ()
+
+    def relationships(part):
+        folder, name = posixpath.split(part)
+        targets = {}
+        for relation in metadata(f"{folder}/_rels/{name}.rels"):
+            if _tag(relation) != "Relationship":
+                continue
+            key = relation.get("Id")
+            target = relation.get("Target", "")
+            if not key or not target or relation.get("TargetMode", "Internal") != "Internal":
+                continue
+            path = posixpath.normpath(posixpath.join(folder, target)).removeprefix("/")
+            if path in members:
+                if key in targets:
+                    return {}  # Ambiguous relationship table.
+                targets[key] = path
+        return targets
+
+    slides = next((n for n in metadata("ppt/presentation.xml") if _tag(n) == "sldIdLst"), ())
+    targets = relationships("ppt/presentation.xml")
+    sources = {}
+
+    def link(path, number):
+        # An image shared by several slides has no unique source.
+        sources[path] = number if sources.get(path, number) == number else 0
+
+    for number, slide in enumerate((s for s in slides if _tag(s) == "sldId"), 1):
+        rid = next((v for k, v in slide.attrib.items() if k.endswith("}id")), "")
+        part = targets.get(rid, "")
+        if re.fullmatch(r"ppt/slides/[^/]+\.xml", part):
+            link(part, number)
+    for part, number in list(sources.items()):
+        for path in relationships(part).values():
+            if path.startswith(("ppt/notesSlides/", "ppt/media/")):
+                link(path, number)
+    return {name: n for name, n in sources.items() if n}
+
+
 def _office(data: bytes):
     chunks = []
     size = 0
     shared = []
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = sorted([m.filename for m in _bounded_zip(archive)], key=_natural_sort)
+        sources = _presentation_sources(archive, names)
+
+        def order(name):
+            # Keep a slide, its embedded image text and its notes together.
+            return name not in sources, sources.get(name, 0), name.startswith("ppt/notesSlides/")
+
+        if sources:
+            names.sort(key=order)
         if "xl/sharedStrings.xml" in names:
             if archive.getinfo("xl/sharedStrings.xml").file_size > 24 * MIB:
                 raise ReadError("共享文本过大，建议拆分表格")
             root = ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
             shared = ["".join(x.itertext()) for x in root if _tag(x) == "si"]
+        sparse_slides = set()
         for name in names:
             if not re.fullmatch(
                 r"word/(document|header\d+|footer\d+|footnotes|endnotes)\.xml"
-                r"|ppt/(slides/slide|notesSlides/notesSlide)\d+\.xml"
+                r"|ppt/(slides|notesSlides)/[^/]+\.xml"
                 r"|xl/worksheets/sheet\d+\.xml|content\.xml|.*\.x?html?",
                 name,
                 re.I,
@@ -289,12 +399,14 @@ def _office(data: bytes):
                 raise ReadError("文档中的单个分区过大，建议拆分文件")
             xml = archive.read(name)
             if name.endswith(("html", "htm")):
-                chunks.append(_html(xml))
-                size += len(chunks[-1])
+                text = _html(xml)
+                chunks.append((name, text))
+                size += len(text)
                 if size >= MAX_BODY:
                     break
                 continue
             root = ElementTree.fromstring(xml)
+            lines = []
             for element in root.iter():
                 tag = _tag(element)
                 if tag == "row" and name.startswith("xl/"):
@@ -313,33 +425,54 @@ def _office(data: bytes):
                 else:
                     continue
                 if line.strip():
-                    chunks.append(line.strip())
+                    lines.append(line.strip())
                     size += len(line)
                 if size >= MAX_BODY:
                     break
+            text = "\n".join(lines)
+            if name.startswith("ppt/slides/") and name in sources and len(text) < 12:
+                sparse_slides.add(sources[name])
+            chunks.append((name, text))
             if size >= MAX_BODY:
                 break
         images = 0
-        if size < 80:
+        if size < 80 or (size < MAX_BODY and sparse_slides):
             for media in names:
                 if not media.startswith(("word/media/", "ppt/media/", "xl/media/", "Pictures/")):
+                    continue
+                if size >= 80 and sources.get(media) not in sparse_slides:
                     continue
                 if extension(media) not in IMAGE_EXT:
                     continue
                 if archive.getinfo(media).file_size > 12 * MIB:
                     continue
                 with (
-                    contextlib.suppress(OSError, ValueError, Image.DecompressionBombError),
+                    contextlib.suppress(
+                        ImportError, RuntimeError, OSError, ValueError, Image.DecompressionBombError
+                    ),
                     Image.open(io.BytesIO(archive.read(media))) as image,
                 ):
                     if image.width * image.height >= 100_000:
                         images += 1
                         content = _ocr(image)
                         if content:
-                            chunks.append(content)
+                            chunks.append((media, content))
                 if images >= MAX_OCR_PAGES:
                     break
-    return "\n".join(chunks), images
+    if sources:
+        chunks.sort(key=lambda item: order(item[0]))
+    blocks = []
+    for name, text in chunks:
+        label = ""
+        if name in sources:
+            label = f"第 {sources[name]} 张幻灯片"
+            if name.startswith("ppt/notesSlides/"):
+                label += " · 备注"
+            elif name.startswith("ppt/media/"):
+                label += " · 图片"
+        blocks.append((text, label, None))
+    body, spans = _located_text(blocks, "\n")
+    return body, images, spans
 
 
 def _xls(data: bytes) -> str:
@@ -368,6 +501,7 @@ def extract(name: str, data: bytes) -> Extraction:
     ext = extension(name)
     note = "已提取正文"
     status = "text"
+    spans = ()
     try:
         if ext in PLAIN_EXT:
             text = _decode(data[: MAX_BODY * 4])
@@ -376,13 +510,13 @@ def extract(name: str, data: bytes) -> Extraction:
                 text = _ocr(image)
             note, status = "OCR 文字识别，建议核对公式与手写内容", "ocr"
         elif ext == "pdf":
-            text, note = _pdf(data)
+            text, note, spans = _pdf(data)
             if "使用 OCR" in note:
                 status = "ocr"
         elif ext in OFFICE_EXT or (
             ext in {"doc", "ppt", "xls", "wps", "dps", "et"} and data.startswith(b"PK")
         ):
-            text, images = _office(data)
+            text, images, spans = _office(data)
             if images:
                 note, status = f"已提取正文，并对 {images} 张内嵌图片使用 OCR", "ocr"
         elif ext == "rtf" or (ext in {"doc", "wps"} and data.startswith(b"{\\rtf")):
@@ -407,11 +541,10 @@ def extract(name: str, data: bytes) -> Extraction:
         return Extraction(
             "", "filename", "正文读取失败，可能已加密、损坏或格式不兼容，暂按文件名归类"
         )
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = re.sub(r"[\x00-\x08\x0b-\x1f]+", " ", text).strip()
-    text = re.sub(r"\n{3,}", "\n\n", text)
+    if not spans:
+        text = _clean(text)
     if not text:
         return Extraction("", "filename", "没有识别到文字，暂按文件名归类")
     if len(text) > MAX_BODY:
         note += f"，仅保留前 {MAX_BODY:,} 字供分析"
-    return Extraction(text[:MAX_BODY], status, note)
+    return Extraction(text[:MAX_BODY], status, note, spans)

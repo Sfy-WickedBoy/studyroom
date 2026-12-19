@@ -1,0 +1,94 @@
+.study-actions {
+  display: flex;
+  align-items: stretch;
+  padding: 3px;
+}
+.study-actions button {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 14px;
+}
+.study-actions button:hover {
+  background: #f6f8ff;
+}
+.study-actions button > svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.study-actions button > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.study-actions button span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  line-height: 1.55;
+  gap: 2px 14px;
+}
+.study-actions strong {
+  font-size: 15px;
+}
+.study-actions small {
+  color: var(--text);
+  font-size: 13px;
+}
+.study-actions em {
+  font-style: normal;
+  color: #ac5d21;
+}
+.plan-context .back {
+  margin: 0;
+}
+@media (min-width: 781px) {
+  .overview-plans .plan-grid:has(> .plan-card:nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .study-actions {
+    flex-direction: column;
+  }
+  .study-actions button {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .study-actions button span {
+    display: grid;
+  }
+  .study-actions button + button {
+    border-top: 1px solid var(--line);
+  }
+  .toolbar:has(.plan-actions) {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .plan-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 760px) {
+  .layout .sidebar {
+    overflow-y: auto;
+  }
+  .layout .brand {
+    height: 65px;
+  }
+  .layout nav {
+    margin-top: 0;
+    gap: 3px;
+  }
+  .layout .nav-link {
+    height: 41px;
+  }
+  .layout .shortcut-head {
+    margin-top: 14px;
+    padding-top: 10px;
+  }
+  .layout .sidebar-bottom {
+    padding-top: 6px;
+  }
+}
