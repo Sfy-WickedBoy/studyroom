@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import {
   CalendarDays,
+  CalendarRange,
   CheckCheck,
   ChevronRight,
   CloudUpload,
+  NotebookPen,
   Play,
   Plus,
   RotateCcw,
@@ -13,6 +15,49 @@ import {
 import { ago, api, errorText, fullDate, progress, timeText, useStudy, weekDay } from './data'
 import { PlanForm } from './PlanForm'
 import { Empty, More, PlanGrid, Spinner, TaskRow, TypeIcon } from './ui'
+import './study-actions.css'
+
+function StudyActions() {
+  const { today, plans, tasks, daily_limit, review_summary, open, go } = useStudy()
+  const active = plans.filter((p) => !p.sample && p.deadline >= today)
+  const showBalance = !!active.length || !!daily_limit
+  if (!showBalance && !review_summary.due) return null
+  const ids = new Set(active.map((p) => p.id))
+  const personal = tasks.filter((t) => ids.has(t.plan_id))
+  const overdue = personal.filter((t) => !t.done && t.day < today).length
+  const scheduled = personal.reduce((n, t) => n + (t.day === today ? t.minutes : 0), 0)
+  return (
+    <section className="card study-actions" aria-label="复习安排">
+      {showBalance && (
+        <button onClick={() => open({ kind: 'balance' })}>
+          <CalendarRange size={19} />
+          <span>
+            <strong>全科统筹</strong>
+            <small>
+              {daily_limit
+                ? `今天已排 ${scheduled} / ${daily_limit} 分钟`
+                : scheduled
+                  ? `今天已排 ${timeText(scheduled)}，设置每日总时长`
+                  : '按各科截止日期分配每天的复习时间'}
+              {overdue > 0 && <em> · {overdue} 项待补</em>}
+            </small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+      )}
+      {review_summary.due > 0 && (
+        <button onClick={() => go('reviews')}>
+          <NotebookPen size={19} />
+          <span>
+            <strong>错题自测</strong>
+            <small>{review_summary.due} 道题到了复习时间</small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+      )}
+    </section>
+  )
+}
 
 function GuestActions() {
   const { open, refresh, message, materials } = useStudy()
@@ -152,6 +197,7 @@ export function Overview() {
           </button>
         </div>
       )}
+      <StudyActions />
       {first ? (
         <PlanForm inline />
       ) : (
@@ -258,7 +304,7 @@ export function Overview() {
 }
 
 export function Plans() {
-  const { plans, today, open } = useStudy()
+  const { plans, today, open, daily_limit } = useStudy()
   const [filter, setFilter] = useState('全部')
   const filtered = plans.filter(
     (p) => filter === '全部' || (p.deadline >= today ? '进行中' : '已截止') === filter,
@@ -274,10 +320,18 @@ export function Plans() {
             </button>
           ))}
         </div>
-        <button className="button primary" onClick={() => open({ kind: 'plan' })}>
-          <Plus />
-          新建计划
-        </button>
+        <div className="actions plan-actions">
+          {(!!daily_limit || plans.some((p) => !p.sample && p.deadline >= today)) && (
+            <button className="button secondary" onClick={() => open({ kind: 'balance' })}>
+              <CalendarRange />
+              全科统筹
+            </button>
+          )}
+          <button className="button primary" onClick={() => open({ kind: 'plan' })}>
+            <Plus />
+            新建计划
+          </button>
+        </div>
       </div>
       {filtered.length || !plans.length ? (
         <PlanGrid plans={filtered} />

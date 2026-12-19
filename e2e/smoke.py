@@ -48,6 +48,18 @@ class Model(BaseHTTPRequestHandler):
                 }
             ],
         }
+        if "sources" in prompt:
+            # Tutor replies must cite a literal slice sent by this particular request.
+            source = prompt["sources"][0]
+            content = {
+                "items": [
+                    {
+                        "ref": source["ref"],
+                        "quote": source["text"],
+                        "answer": "先访问左子树，然后访问根节点，最后访问右子树。",
+                    }
+                ]
+            }
         data = json.dumps({"choices": [{"message": {"content": json.dumps(content)}}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -101,7 +113,7 @@ def local_services():
                     time.sleep(0.15)
             else:
                 raise TimeoutError("local service")
-            yield base
+            yield base, Path(temp) / "studyroom.sqlite3"
         finally:
             proc.terminate()
             proc.wait(timeout=10)
@@ -442,7 +454,7 @@ def journey(browser, base):
 
 if __name__ == "__main__":
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-    with local_services() as base, sync_playwright() as p:
+    with local_services() as (base, _), sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=os.getenv("PW_CHROMIUM"))
         personal_journey(browser, base)
         journey(browser, base)

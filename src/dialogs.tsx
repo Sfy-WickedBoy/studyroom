@@ -1,10 +1,23 @@
 import { useState } from 'react'
-import { Bell, CalendarClock, CheckSquare, ChevronRight, FolderSearch, Inbox, Search } from 'lucide-react'
+import {
+  Bell,
+  CalendarClock,
+  CheckSquare,
+  ChevronRight,
+  FolderSearch,
+  Inbox,
+  NotebookPen,
+  Search,
+} from 'lucide-react'
 import { countdown, daysUntil, shortDate, useStudy, useTextSearch, type ModalState } from './data'
 import { AccountDialog, AIDialog, AuthDialog, RemoveExamples } from './AccountDialogs'
+import { BalanceDialog } from './BalanceDialog'
 import { FileDialog, UploadDialog } from './FileDialogs'
+import { PdfReader } from './PdfReader'
 import { ScheduleDialog, TaskDialog } from './PlanDialogs'
 import { PlanForm } from './PlanForm'
+import { ReviewDialog } from './Reviews'
+import { TutorDialog } from './TutorDialog'
 import { CourseIcon, Empty, Modal, Spinner, TypeIcon } from './ui'
 
 function SearchDialog() {
@@ -69,7 +82,7 @@ function SearchDialog() {
   )
 }
 function Notifications() {
-  const { plans, tasks, today, materials, go } = useStudy()
+  const { plans, tasks, today, materials, go, review_summary } = useStudy()
   const exams = plans.filter((p) => p.deadline >= today && daysUntil(p.deadline, today) <= 7)
   const waiting = materials.filter((f) => !f.plan_id)
   const overdue = plans.filter((p) => tasks.some((t) => t.plan_id === p.id && !t.done && t.day < today))
@@ -77,6 +90,13 @@ function Notifications() {
     <Modal title="复习提醒">
       <div className="modal-body">
         <div className="results">
+          {review_summary.due > 0 && (
+            <button onClick={() => go('reviews')}>
+              <NotebookPen />
+              <span>{review_summary.due} 道错题到期，去自测</span>
+              <ChevronRight />
+            </button>
+          )}
           {!!waiting.length && (
             <button onClick={() => go('materials/inbox')}>
               <Inbox />
@@ -99,7 +119,7 @@ function Notifications() {
               <ChevronRight />
             </button>
           ))}
-          {!exams.length && !waiting.length && !overdue.length && (
+          {!exams.length && !waiting.length && !overdue.length && !review_summary.due && (
             <Empty title="暂时没有提醒" icon={<Bell />} />
           )}
         </div>
@@ -117,6 +137,12 @@ function ActiveDialog({ state }: { state: ModalState }) {
       return <AccountDialog />
     case 'ai':
       return <AIDialog />
+    case 'balance':
+      return <BalanceDialog />
+    case 'review':
+      return <ReviewDialog seed={state.seed} />
+    case 'tutor':
+      return <TutorDialog id={state.id} planId={state.planId} query={state.query} />
     case 'plan':
       return <PlanForm plan={plans.find((p) => p.id === state.id)} />
     case 'upload':
@@ -134,7 +160,12 @@ function ActiveDialog({ state }: { state: ModalState }) {
     }
     case 'file': {
       const file = materials.find((f) => f.id === state.id)
-      if (file) return <FileDialog file={file} match={state.match} />
+      if (file) return <FileDialog file={file} match={state.match} offset={state.offset} />
+      break
+    }
+    case 'pdf': {
+      const file = materials.find((f) => f.id === state.id && f.format === 'pdf')
+      if (file) return <PdfReader file={file} page={state.page} />
       break
     }
     case 'task': {

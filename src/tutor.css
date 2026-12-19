@@ -1,0 +1,121 @@
+.tutor .tabs button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+}
+.tutor .field > span,
+.tutor-row,
+.tutor-output > h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tutor .field > span small {
+  font-variant-numeric: tabular-nums;
+}
+.tutor .checkbox {
+  font-weight: 550;
+}
+.tutor .callout .link-button {
+  font-size: inherit;
+}
+.tutor-output,
+.tutor-item,
+.tutor-confirm,
+.tutor-citation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  scroll-margin: 12px;
+}
+.tutor-output:empty {
+  display: none;
+}
+.tutor-output small {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tutor-item,
+.tutor-confirm {
+  padding: 15px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.tutor-item > h3,
+.tutor-confirm > h3 {
+  font-size: 14px;
+  color: var(--strong);
+}
+.tutor-item p,
+.tutor-citation blockquote {
+  white-space: pre-wrap;
+}
+.tutor-confirm {
+  font-size: 13px;
+  background: #f6f8ff;
+}
+.tutor-confirm summary {
+  color: var(--strong);
+  cursor: pointer;
+  font-weight: 550;
+}
+.tutor-confirm .tutor-citation {
+  margin-top: 12px;
+}
+.tutor-citation {
+  gap: 7px;
+}
+.tutor-citation blockquote {
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 3px solid #bdc8ff;
+  color: var(--ink);
+}
+.tutor-source {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 32px;
+  color: var(--strong);
+  font-size: 13px;
+}
+.tutor-source span:first-of-type {
+  margin-right: auto;
+  text-align: left;
+}
+.tutor-source span:last-of-type {
+  white-space: nowrap;
+  font-weight: 550;
+}
+.tutor-source:hover span:last-of-type {
+  text-decoration: underline;
+}
+@media (max-width: 440px) {
+  .tutor .tabs button {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .tutor-item,
+  .tutor-confirm {
+    padding: 12px;
+  }
+  .tutor-source {
+    flex-wrap: wrap;
+  }
+  .tutor-source span:first-of-type {
+    flex-basis: calc(100% - 25px);
+  }
+  .tutor-actions .link-button,
+  .tutor .link-button {
+    font-size: 13px;
+  }
+}

@@ -30,12 +30,23 @@ def build_if_needed():
     ]
     inputs.extend((ROOT / "src").rglob("*"))
     inputs.extend((ROOT / "public").rglob("*"))
-    if index.exists() and all(p.stat().st_mtime <= index.stat().st_mtime for p in inputs):
+    dist = index.parent
+    if (
+        index.is_file()
+        and (dist / "pdfjs/LICENSE").is_file()
+        and any((dist / "assets").glob("pdf.worker*.mjs"))
+        and any((dist / "assets").glob("pdf-*.js"))
+        and all(p.stat().st_mtime <= index.stat().st_mtime for p in inputs)
+    ):
         return
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     if not npm:
         raise SystemExit("需要 Node.js 和 npm 才能构建页面，建议使用 Node.js 24。")
-    if not (ROOT / "node_modules/vite/package.json").exists():
+    # An earlier checkout may already have Vite but lack the PDF worker.
+    if any(
+        not (ROOT / "node_modules" / name / "package.json").is_file()
+        for name in ("vite", "pdfjs-dist", "@types/node")
+    ):
         subprocess.run([npm, "ci", "--no-fund", "--no-audit"], check=True, cwd=ROOT)
     subprocess.run([npm, "run", "build"], check=True, cwd=ROOT)
 

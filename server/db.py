@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
+from .search import initialize_search
+
 ROOT = Path(__file__).resolve().parents[1]
 ZONE = ZoneInfo("Asia/Shanghai")
 
@@ -45,7 +47,9 @@ def initialize(folder: Path | None = None) -> Path:
     db = sqlite3.connect(path)
     try:
         db.execute("PRAGMA journal_mode=WAL")
-        db.executescript((Path(__file__).with_name("schema.sql")).read_text("utf-8"))
+        for name in ("schema.sql", "balance.sql", "sources.sql", "reviews.sql"):
+            db.executescript(Path(__file__).with_name(name).read_text("utf-8"))
+        initialize_search(db)
     finally:
         db.close()
     return path
@@ -53,6 +57,13 @@ def initialize(folder: Path | None = None) -> Path:
 
 def rows(db, sql: str, *args):
     return [dict(r) for r in db.execute(sql, args)]
+
+
+def daily_limit(db, user_id: str) -> int | None:
+    row = db.execute(
+        "SELECT daily_minutes FROM study_limits WHERE user_id=?", (user_id,)
+    ).fetchone()
+    return row[0] if row else None
 
 
 def owned_plan(db, user_id: str, plan_id: str):
@@ -113,4 +124,5 @@ def workspace(db, user_id: str):
         "plans": plans,
         "materials": materials,
         "tasks": tasks,
+        "daily_limit": daily_limit(db, user_id),
     }
